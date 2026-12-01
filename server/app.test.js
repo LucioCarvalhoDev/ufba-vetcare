@@ -12,6 +12,7 @@ import {
   ROLE_DEFINITIONS,
   hasPermission,
 } from "./permissions.js";
+import { hashToken } from "./security.js";
 
 const TEST_PASSWORD = "SenhaTeste123!";
 const TEST_EMAIL = "admin@vetcare.com";
@@ -20,6 +21,8 @@ let tempDir;
 let database;
 let server;
 let baseUrl;
+let sentPasswordResetEmails = [];
+let failPasswordResetEmail = false;
 
 function loginRequest(email, password, headers = {}) {
   return fetch(`${baseUrl}/api/auth/login`, {
@@ -96,6 +99,13 @@ before(async () => {
     sessionTtlHours: 1,
     cookieSecure: false,
     staticDir: join(tempDir, "dist"),
+    publicBaseUrl: "http://localhost:5173",
+    sendPasswordResetEmail: async (message) => {
+      if (failPasswordResetEmail) {
+        throw new Error("Falha simulada do provedor de e-mail.");
+      }
+      sentPasswordResetEmails.push(message);
+    },
   });
 
   await new Promise((resolve, reject) => {
@@ -148,6 +158,177 @@ test("catálogo concede gerenciamento de avisos somente ao administrador", () =>
   assert.ok(roles.administrador.includes("announcements.manage"));
   assert.equal(roles.recepcionista.includes("announcements.manage"), false);
   assert.equal(roles.veterinario.includes("announcements.manage"), false);
+});
+
+test("redefinição de senha usa token temporário, único e revoga sessões", async () => {
+  const user = await database.createUser({
+    name: "Usuária da Recuperação",
+    email: "recuperacao@vetcare.com",
+    password: "SenhaAntiga123!",
+    roleSlugs: ["veterinario"],
+  });
+  const login = await loginRequest(user.email, "SenhaAntiga123!");
+  const oldCookie = sessionCookie(login);
+  sentPasswordResetEmails = [];
+
+  const requestReset = (email) =>
+    fetch(`${baseUrl}/api/auth/password-reset/request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+
+  const unknownAccountResponse = await requestReset("naoexiste@vetcare.com");
+  const unknownAccountBody = await unknownAccountResponse.json();
+  const firstRequestResponse = await requestReset(user.email);
+  const firstRequestBody = await firstRequestResponse.json();
+
+  assert.equal(unknownAccountResponse.status, 202);
+  assert.deepEqual(firstRequestBody, unknownAccountBody);
+  assert.equal(firstRequestResponse.status, 202);
+  assert.equal(sentPasswordResetEmails.length, 1);
+
+  const firstToken = new URLSearchParams(
+    new URL(sentPasswordResetEmails[0].resetUrl).hash.slice(1),
+  ).get("reset_token");
+  assert.ok(firstToken);
+  const storedHash = database.connection
+    .prepare("SELECT token_hash FROM password_reset_tokens WHERE user_id = ?")
+    .get(user.id).token_hash;
+  assert.equal(storedHash, hashToken(firstToken));
+  assert.notEqual(storedHash, firstToken);
+
+  const secondRequestResponse = await requestReset(user.email);
+  assert.equal(secondRequestResponse.status, 202);
+  const secondToken = new URLSearchParams(
+    new URL(sentPasswordResetEmails[1].resetUrl).hash.slice(1),
+  ).get("reset_token");
+  assert.ok(secondToken);
+
+  database.connection
+    .prepare(
+      "UPDATE password_reset_tokens SET expires_at = ? WHERE token_hash = ?",
+    )
+    .run("2000-01-01T00:00:00.000Z", hashToken(secondToken));
+  const expiredTokenResponse = await fetch(
+    `${baseUrl}/api/auth/password-reset/confirm`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: secondToken,
+        password: "SenhaNova123!",
+      }),
+    },
+  );
+  assert.equal(expiredTokenResponse.status, 400);
+
+  const thirdRequestResponse = await requestReset(user.email);
+  assert.equal(thirdRequestResponse.status, 202);
+  const thirdToken = new URLSearchParams(
+    new URL(sentPasswordResetEmails[2].resetUrl).hash.slice(1),
+  ).get("reset_token");
+  assert.ok(thirdToken);
+
+  const replayedTokenResponse = await fetch(
+    `${baseUrl}/api/auth/password-reset/confirm`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: firstToken,
+        password: "SenhaNova123!",
+      }),
+    },
+  );
+  assert.equal(replayedTokenResponse.status, 400);
+
+  const confirmResponse = await fetch(
+    `${baseUrl}/api/auth/password-reset/confirm`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: thirdToken,
+        password: "123",
+      }),
+    },
+  );
+  assert.equal(confirmResponse.status, 400);
+
+  const validConfirmResponse = await fetch(
+    `${baseUrl}/api/auth/password-reset/confirm`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: thirdToken,
+        password: "SenhaNova123!",
+      }),
+    },
+  );
+  assert.equal(validConfirmResponse.status, 200);
+  const resetAudit = database.connection
+    .prepare(
+      `SELECT user_id, actor_email, action, result
+       FROM audit_logs
+       WHERE user_id = ? AND action = 'auth.password_reset'
+       ORDER BY created_at DESC
+       LIMIT 1`,
+    )
+    .get(user.id);
+  assert.deepEqual(resetAudit, {
+    user_id: user.id,
+    actor_email: user.email,
+    action: "auth.password_reset",
+    result: "success",
+  });
+
+  const oldSessionResponse = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { cookie: oldCookie },
+  });
+  assert.equal(oldSessionResponse.status, 401);
+
+  const newPasswordLogin = await loginRequest(user.email, "SenhaNova123!");
+  assert.equal(newPasswordLogin.status, 200);
+
+  const replayAfterSuccessResponse = await fetch(
+    `${baseUrl}/api/auth/password-reset/confirm`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: thirdToken,
+        password: "SenhaOutra123!",
+      }),
+    },
+  );
+  assert.equal(replayAfterSuccessResponse.status, 400);
+
+  const originalConsoleError = console.error;
+  console.error = () => {};
+  failPasswordResetEmail = true;
+  try {
+    const failedDeliveryResponse = await requestReset(user.email);
+    assert.equal(failedDeliveryResponse.status, 202);
+    assert.equal(
+      (await failedDeliveryResponse.json()).message,
+      firstRequestBody.message,
+    );
+    assert.equal(
+      database.connection
+        .prepare(
+          `SELECT COUNT(*) AS count
+           FROM password_reset_tokens
+           WHERE user_id = ?`,
+        )
+        .get(user.id).count,
+      0,
+    );
+  } finally {
+    failPasswordResetEmail = false;
+    console.error = originalConsoleError;
+  }
 });
 
 test("seed sincroniza gerenciamento de avisos em banco já existente", async () => {

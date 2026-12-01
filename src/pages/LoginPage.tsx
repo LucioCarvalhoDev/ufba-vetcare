@@ -1,5 +1,9 @@
-import { useState, type FormEvent } from "react";
-import { login } from "../lib/api";
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  confirmPasswordReset,
+  login,
+  requestPasswordReset,
+} from "../lib/api";
 import { APP_VERSION } from "../lib/version";
 import type { AuthUser } from "../types/auth";
 import "./LoginPage.css";
@@ -9,10 +13,27 @@ type LoginPageProps = {
 };
 
 export default function LoginPage({ onAuthenticated }: LoginPageProps) {
+  const [mode, setMode] = useState<"login" | "request" | "reset">("login");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetToken, setResetToken] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    const token = new URLSearchParams(
+      window.location.hash.slice(1),
+    ).get("reset_token");
+    if (!token) {
+      return;
+    }
+
+    setResetToken(token);
+    setMode("reset");
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -22,20 +43,51 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
     }
 
     setError(null);
+    setNotice(null);
 
-    if (!identifier.trim() || !password) {
+    if (mode === "login" && (!identifier.trim() || !password)) {
       setError("Informe e-mail/usuário e senha.");
       return;
+    }
+
+    if (mode === "request") {
+      const email = identifier.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+        setError("Informe um endereço de e-mail válido.");
+        return;
+      }
+    }
+
+    if (mode === "reset") {
+      if (password.length < 8 || password.length > 128) {
+        setError("A senha deve ter entre 8 e 128 caracteres.");
+        return;
+      }
+
+      if (password !== confirmPassword) {
+        setError("As senhas não coincidem.");
+        return;
+      }
     }
 
     setIsSubmitting(true);
 
     try {
-      const user = await login({
-        email: identifier.trim(),
-        password,
-      });
-      onAuthenticated(user);
+      if (mode === "login") {
+        const user = await login({
+          email: identifier.trim(),
+          password,
+        });
+        onAuthenticated(user);
+      } else if (mode === "request") {
+        setNotice(await requestPasswordReset(identifier.trim()));
+      } else {
+        setNotice(await confirmPasswordReset(resetToken, password));
+        setPassword("");
+        setConfirmPassword("");
+        setResetToken("");
+        setMode("login");
+      }
     } catch (submitError) {
       setError(
         submitError instanceof Error
@@ -72,9 +124,19 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
         <section className="login__panel" aria-labelledby="login-title">
           <header className="login__header">
             <h2 className="login__title" id="login-title">
-              Bem-vindo(a) de volta!
+              {mode === "login"
+                ? "Bem-vindo(a) de volta!"
+                : mode === "request"
+                  ? "Recuperar senha"
+                  : "Criar nova senha"}
             </h2>
-            <p className="login__subtitle">Entre na sua conta para continuar.</p>
+            <p className="login__subtitle">
+              {mode === "login"
+                ? "Entre na sua conta para continuar."
+                : mode === "request"
+                  ? "Informe o e-mail associado à sua conta."
+                  : "Escolha uma nova senha para acessar sua conta."}
+            </p>
           </header>
 
           <form
@@ -88,56 +150,161 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
                 {error}
               </p>
             ) : null}
+            {notice ? (
+              <p className="login__notice" role="status">
+                {notice}
+              </p>
+            ) : null}
 
-            <div className="field">
-              <label className="field__label" htmlFor="login-identifier">
-                E-mail ou usuário
-              </label>
-              <input
-                className="field__input"
-                id="login-identifier"
-                name="identifier"
-                type="text"
-                placeholder="seu@email.com"
-                autoComplete="username"
-                spellCheck={false}
-                value={identifier}
-                onChange={(event) => setIdentifier(event.target.value)}
-              />
-            </div>
+            {mode === "login" ? (
+              <>
+                <div className="field">
+                  <label className="field__label" htmlFor="login-identifier">
+                    E-mail ou usuário
+                  </label>
+                  <input
+                    className="field__input"
+                    id="login-identifier"
+                    name="identifier"
+                    type="text"
+                    placeholder="seu@email.com"
+                    autoComplete="username"
+                    spellCheck={false}
+                    value={identifier}
+                    onChange={(event) => setIdentifier(event.target.value)}
+                  />
+                </div>
 
-            <div className="field">
-              <label className="field__label" htmlFor="login-password">
-                Senha
-              </label>
-              <input
-                className="field__input"
-                id="login-password"
-                name="password"
-                type="password"
-                placeholder="Digite sua senha"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              <div className="field__action">
-                <a className="forgot-link" href="#recuperar-senha">
-                  Esqueci minha senha
-                </a>
+                <div className="field">
+                  <label className="field__label" htmlFor="login-password">
+                    Senha
+                  </label>
+                  <input
+                    className="field__input"
+                    id="login-password"
+                    name="password"
+                    type="password"
+                    placeholder="Digite sua senha"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                  />
+                  <div className="field__action">
+                    <button
+                      className="forgot-link"
+                      type="button"
+                      onClick={() => {
+                        setMode("request");
+                        setError(null);
+                        setNotice(null);
+                      }}
+                    >
+                      Esqueci minha senha
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : mode === "request" ? (
+              <div className="field">
+                <label className="field__label" htmlFor="reset-email">
+                  E-mail
+                </label>
+                <input
+                  className="field__input"
+                  id="reset-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={identifier}
+                  onChange={(event) => setIdentifier(event.target.value)}
+                />
+                <div className="field__action">
+                  <button
+                    className="forgot-link"
+                    type="button"
+                    onClick={() => {
+                      setMode("login");
+                      setError(null);
+                      setNotice(null);
+                    }}
+                  >
+                    Voltar para entrar
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="field">
+                  <label className="field__label" htmlFor="new-password">
+                    Nova senha
+                  </label>
+                  <input
+                    className="field__input"
+                    id="new-password"
+                    name="new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor="confirm-password">
+                    Confirmar nova senha
+                  </label>
+                  <input
+                    className="field__input"
+                    id="confirm-password"
+                    name="confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                  />
+                  <div className="field__action">
+                    <button
+                      className="forgot-link"
+                      type="button"
+                      onClick={() => {
+                        setMode("login");
+                        setError(null);
+                        setNotice(null);
+                        setResetToken("");
+                        setPassword("");
+                        setConfirmPassword("");
+                      }}
+                    >
+                      Voltar para entrar
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
 
             <button
               className="submit-button"
               type="submit"
               disabled={isSubmitting}
             >
-              {isSubmitting ? "Entrando..." : "Entrar"}
+              {isSubmitting
+                ? mode === "login"
+                  ? "Entrando..."
+                  : "Processando..."
+                : mode === "login"
+                  ? "Entrar"
+                  : mode === "request"
+                    ? "Enviar link de recuperação"
+                    : "Redefinir senha"}
             </button>
 
-            <p className="access-note">
-              Acesso restrito a usuários autorizados.
-            </p>
+            {mode === "login" ? (
+              <p className="access-note">
+                Acesso restrito a usuários autorizados.
+              </p>
+            ) : null}
           </form>
         </section>
 

@@ -1,6 +1,7 @@
 import { loadConfig } from "./config.js";
 import { openDatabase } from "./database.js";
 import { createVetCareServer } from "./app.js";
+import { createResendPasswordResetSender } from "./email.js";
 
 const config = loadConfig();
 
@@ -37,6 +38,8 @@ const server = createVetCareServer({
   database,
   sessionTtlHours: config.sessionTtlHours,
   cookieSecure: config.cookieSecure,
+  publicBaseUrl: config.publicBaseUrl,
+  sendPasswordResetEmail: createResendPasswordResetSender(config),
 });
 
 server.on("error", (error) => {

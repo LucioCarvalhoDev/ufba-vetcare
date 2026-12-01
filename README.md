@@ -39,6 +39,7 @@ O repositório reúne:
 
 - Login com sessão persistida em cookie `HttpOnly`.
 - Logout e restauração de sessão.
+- Recuperação de senha por e-mail com token de uso único e expiração de 30 minutos via Resend.
 - RBAC com papéis **Administrador**, **Recepcionista** e **Veterinário**.
 - Permissões granulares por módulo e ação.
 - Auditoria de login, alterações e exclusões no backend.
@@ -170,6 +171,7 @@ server/
 
 - `users`, `roles`, `permissions`, `user_roles`, `role_permissions`
 - `sessions`
+- `password_reset_tokens`
 - `audit_logs`
 - `tutors`
 - `animals`
@@ -186,6 +188,8 @@ Principais endpoints:
 POST   /api/auth/login
 GET    /api/auth/me
 POST   /api/auth/logout
+POST   /api/auth/password-reset/request
+POST   /api/auth/password-reset/confirm
 
 GET    /api/users
 POST   /api/users
@@ -230,6 +234,8 @@ Pré-requisitos: **Node.js >= 24** — necessário para `node:sqlite` sem flags 
 cp .env.example .env
 # edite ADMIN_PASSWORD no .env
 ```
+
+Para habilitar a recuperação de senha, configure `PUBLIC_BASE_URL`, `RESEND_API_KEY` e `EMAIL_FROM` no `.env`. Em desenvolvimento, use `http://localhost:5173` em `PUBLIC_BASE_URL`; em produção, use a URL HTTPS pública do frontend. O remetente precisa estar verificado no Resend. O link enviado expira em 30 minutos e, após a redefinição, as sessões existentes são encerradas.
 
 2. Instale as dependências:
 

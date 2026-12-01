@@ -11,6 +11,7 @@ import { createDashboardRepository } from "./repositories/dashboard.js";
 import { createNotificationsRepository } from "./repositories/notifications.js";
 import { createAnnouncementsRepository } from "./repositories/announcements.js";
 import { createMedicalRecordsRepository } from "./repositories/medical-records.js";
+import { createPasswordResetsRepository } from "./repositories/password-resets.js";
 
 export async function openDatabase({
   filename = "data/vetcare.db",
@@ -45,6 +46,7 @@ export async function openDatabase({
     ...createNotificationsRepository(connection),
     ...createAnnouncementsRepository(connection),
     ...createMedicalRecordsRepository(connection),
+    ...createPasswordResetsRepository(connection),
   };
 
   database.deleteExpiredSessions();

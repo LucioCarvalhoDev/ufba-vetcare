@@ -19,6 +19,7 @@ import { createScheduleRouter } from "./schedule.js";
 import { createDashboardRouter } from "./dashboard.js";
 import { createNotificationsRouter } from "./notifications.js";
 import { createAnnouncementsBusiness } from "./announcements.js";
+import { createPasswordResetsRouter } from "./password-resets.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -441,6 +442,8 @@ function serveStatic(pathname, staticDir, req, res) {
  *   sessionTtlHours?: number,
  *   cookieSecure?: boolean,
  *   staticDir?: string,
+ *   sendPasswordResetEmail?: (message: { email: string, name: string, resetUrl: string }) => Promise<void>,
+ *   publicBaseUrl?: string,
  * }} options
  */
 export function createVetCareServer({
@@ -448,6 +451,8 @@ export function createVetCareServer({
   sessionTtlHours = 8,
   cookieSecure = false,
   staticDir = resolve(process.cwd(), "dist"),
+  sendPasswordResetEmail,
+  publicBaseUrl,
 }) {
   const announcementsBusiness = createAnnouncementsBusiness({ database });
   const sessionTtlMs = sessionTtlHours * 60 * 60 * 1000;
@@ -1038,6 +1043,18 @@ export function createVetCareServer({
     HttpError,
   });
 
+  const handlePasswordResets = createPasswordResetsRouter({
+    database,
+    sendPasswordResetEmail,
+    publicBaseUrl,
+    isSameOriginRequest,
+    readJsonBody,
+    sendJson,
+    getClientIp,
+    getUserAgent,
+    HttpError,
+  });
+
   const handleDashboard = createDashboardRouter({
     database,
     requirePermission,
@@ -1093,6 +1110,10 @@ export function createVetCareServer({
 
       if (req.method === "POST" && pathname === "/api/auth/login") {
         return handleLogin(req, res);
+      }
+
+      if (pathname.startsWith("/api/auth/password-reset/")) {
+        return handlePasswordResets(req, res, pathname);
       }
 
       if (req.method === "GET" && pathname === "/api/auth/me") {

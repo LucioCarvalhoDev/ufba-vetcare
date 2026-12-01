@@ -132,6 +132,33 @@ export async function logout(): Promise<void> {
   await request<void>("/auth/logout", { method: "POST" });
 }
 
+export async function requestPasswordReset(email: string): Promise<string> {
+  const response = await request<{ message: string }>(
+    "/auth/password-reset/request",
+    {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    },
+  );
+
+  return response.message;
+}
+
+export async function confirmPasswordReset(
+  token: string,
+  password: string,
+): Promise<string> {
+  const response = await request<{ message: string }>(
+    "/auth/password-reset/confirm",
+    {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+    },
+  );
+
+  return response.message;
+}
+
 export async function fetchUsers(filters: UserFilters = {}): Promise<ManagedUser[]> {
   const params = new URLSearchParams();
 
