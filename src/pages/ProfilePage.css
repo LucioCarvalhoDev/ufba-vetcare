@@ -1,0 +1,67 @@
+.profile-page {
+  display: grid;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  gap: 24px;
+  padding-bottom: 40px;
+}
+
+.profile-feedback {
+  grid-column: 1 / -1;
+  padding: 12px 14px;
+  border: 1px solid #bbf7d0;
+  border-radius: 9px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-permissions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-permissions li {
+  padding: 8px 10px;
+  border: 1px solid var(--home-border);
+  border-radius: 9px;
+  background: var(--home-surface);
+  color: var(--home-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.profile-note {
+  margin: 12px 0 0;
+  color: var(--home-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.form-field input:disabled {
+  background: var(--home-surface);
+  color: var(--home-muted);
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .profile-page .user-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -15,108 +15,17 @@ import VeterinarianDashboardPage from "./pages/VeterinarianDashboardPage";
 import ClinicDashboardPage from "./pages/ClinicDashboardPage";
 import AnnouncementsListPage from "./pages/AnnouncementsListPage";
 import AnnouncementFormPage from "./pages/AnnouncementFormPage";
+import ProfilePage from "./pages/ProfilePage";
+import IncidentsPage from "./pages/IncidentsPage";
 import { fetchCurrentUser, logout } from "./lib/api";
 import { navigate, usePathname } from "./lib/navigation";
 import type { AuthUser } from "./types/auth";
-
-function getPageTitle(pathname: string, user: AuthUser | null) {
-  if (!user) {
-    return "Entrar";
-  }
-
-  if (pathname === "/minha-agenda") {
-    return "Minha Agenda";
-  }
-
-  if (pathname === "/dashboard") {
-    return "Dashboard";
-  }
-
-  if (pathname === "/agenda") {
-    return "Agenda";
-  }
-
-  if (pathname === "/agenda/novo") {
-    return "Novo agendamento";
-  }
-
-  if (/^\/agenda\/[^/]+\/editar$/.test(pathname)) {
-    return "Editar agendamento";
-  }
-
-  if (pathname === "/tutores") {
-    return "Tutores";
-  }
-
-  if (pathname === "/tutores/novo") {
-    return "Novo tutor";
-  }
-
-  if (/^\/tutores\/[^/]+\/editar$/.test(pathname)) {
-    return "Editar tutor";
-  }
-
-  if (pathname === "/pets") {
-    return "Pets";
-  }
-
-  if (pathname === "/pets/novo") {
-    return "Novo pet";
-  }
-
-  if (/^\/pets\/[^/]+\/editar$/.test(pathname)) {
-    return "Editar pet";
-  }
-
-  if (pathname === "/usuarios") {
-    return "Usuários";
-  }
-
-  if (pathname === "/usuarios/novo") {
-    return "Novo usuário";
-  }
-
-  if (/^\/usuarios\/[^/]+\/disponibilidade$/.test(pathname)) {
-    return "Disponibilidade";
-  }
-
-  if (/^\/usuarios\/[^/]+\/editar$/.test(pathname)) {
-    return "Editar usuário";
-  }
-
-  if (
-    pathname === "/avisos" ||
-    pathname === "/avisos/novo" ||
-    /^\/avisos\/[^/]+\/editar$/.test(pathname)
-  ) {
-    if (!user.permissions.includes("announcements.manage")) {
-      return "Avisos da Clínica";
-    }
-
-    if (pathname === "/avisos/novo") {
-      return "Novo aviso";
-    }
-
-    if (/^\/avisos\/[^/]+\/editar$/.test(pathname)) {
-      return "Editar aviso";
-    }
-
-    return "Avisos da Clínica";
-  }
-
-  return "Início";
-}
 
 export default function App() {
   const pathname = usePathname();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isRestoringSession, setIsRestoringSession] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const pageTitle = getPageTitle(pathname, user);
-
-  useEffect(() => {
-    document.title = `VetCare | ${pageTitle}`;
-  }, [pageTitle]);
 
   useEffect(() => {
     let isActive = true;
@@ -177,6 +86,34 @@ export default function App() {
 
   if (!user) {
     return <LoginPage onAuthenticated={handleAuthenticated} />;
+  }
+
+  if (pathname === "/perfil") {
+    return (
+      <AppShell
+        user={user}
+        title="Meu Perfil"
+        activeNav="perfil"
+        isLoggingOut={isLoggingOut}
+        onLogout={handleLogout}
+      >
+        <ProfilePage user={user} onUserChange={setUser} />
+      </AppShell>
+    );
+  }
+
+  if (pathname === "/incidentes") {
+    return (
+      <AppShell
+        user={user}
+        title="Abrir Incidente"
+        activeNav="incidentes"
+        isLoggingOut={isLoggingOut}
+        onLogout={handleLogout}
+      >
+        <IncidentsPage user={user} />
+      </AppShell>
+    );
   }
 
   if (pathname === "/minha-agenda") {

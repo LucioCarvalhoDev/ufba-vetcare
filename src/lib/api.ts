@@ -46,6 +46,21 @@ import type {
   UpdateAnnouncementInput,
 } from "../types/announcements";
 
+import type {
+  ChangePasswordInput,
+  ProfileResponse,
+  UpdateProfileInput,
+  UpdateProfileResponse,
+} from "../types/profile";
+import type {
+  CreateIncidentInput,
+  Incident,
+  IncidentListResponse,
+  IncidentResponse,
+  IncidentStatus,
+  UpdateIncidentStatusInput,
+} from "../types/incidents";
+
 type ApiErrorPayload = {
   error?: {
     code?: string;
@@ -530,4 +545,59 @@ export async function deleteAnimal(id: string): Promise<void> {
   await request<void>(`/animals/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+export async function fetchProfile(): Promise<ProfileResponse> {
+  return request<ProfileResponse>("/profile", { method: "GET" });
+}
+
+export async function updateProfile(
+  input: UpdateProfileInput,
+): Promise<UpdateProfileResponse> {
+  return request<UpdateProfileResponse>("/profile", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function changePassword(
+  input: ChangePasswordInput,
+): Promise<void> {
+  await request<{ changed: boolean }>("/profile/password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function fetchIncidents(
+  status: IncidentStatus | "" = "",
+): Promise<IncidentListResponse> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+
+  return request<IncidentListResponse>(`/incidents${query}`, {
+    method: "GET",
+  });
+}
+
+export async function createIncident(
+  input: CreateIncidentInput,
+): Promise<Incident> {
+  const response = await request<IncidentResponse>("/incidents", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+
+  return response.incident;
+}
+
+export async function updateIncidentStatus(
+  id: string,
+  input: UpdateIncidentStatusInput,
+): Promise<Incident> {
+  const response = await request<IncidentResponse>(
+    `/incidents/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(input) },
+  );
+
+  return response.incident;
 }

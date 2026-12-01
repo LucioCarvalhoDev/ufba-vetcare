@@ -16,7 +16,9 @@ type AppShellProps = {
     | "tutores"
     | "pets"
     | "usuarios"
-    | "avisos";
+    | "avisos"
+    | "perfil"
+    | "incidentes";
   isLoggingOut: boolean;
   onLogout: () => Promise<void>;
   children: ReactNode;
@@ -147,6 +149,25 @@ function LogoutIcon() {
   );
 }
 
+const NOTIFICATIONS_HIGHLIGHT_CLASS = "notifications--highlight";
+const NOTIFICATIONS_HIGHLIGHT_MS = 1800;
+
+function focusNotificationCenter() {
+  const section = document.getElementById("notifications");
+
+  if (!section) {
+    return null;
+  }
+
+  section.scrollIntoView({ behavior: "smooth", block: "start" });
+  section.focus({ preventScroll: true });
+  section.classList.add(NOTIFICATIONS_HIGHLIGHT_CLASS);
+
+  return window.setTimeout(() => {
+    section.classList.remove(NOTIFICATIONS_HIGHLIGHT_CLASS);
+  }, NOTIFICATIONS_HIGHLIGHT_MS);
+}
+
 export default function AppShell({
   user,
   title,
@@ -190,11 +211,17 @@ export default function AppShell({
   }, [pathname]);
 
   useEffect(() => {
-    if (pathname === "/" && window.location.hash === "#notifications") {
-      document
-        .getElementById("notifications")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (pathname !== "/" || window.location.hash !== "#notifications") {
+      return;
     }
+
+    const timer = focusNotificationCenter();
+
+    return () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
+    };
   }, [pathname]);
 
   useEffect(() => {
@@ -283,13 +310,16 @@ export default function AppShell({
     }
   }
 
+  function handleOpenPage(to: string) {
+    closeUserMenu();
+    navigate(to);
+  }
+
   function handleOpenNotificationCenter() {
     closeUserMenu(true);
 
     if (pathname === "/") {
-      document
-        .getElementById("notifications")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      focusNotificationCenter();
       return;
     }
 
@@ -431,7 +461,7 @@ export default function AppShell({
                     className="user-menu__item"
                     type="button"
                     role="menuitem"
-                    onClick={() => closeUserMenu(true)}
+                    onClick={() => handleOpenPage("/perfil")}
                   >
                     <span className="user-menu__icon" aria-hidden="true">
                       <ProfileIcon />
@@ -443,7 +473,7 @@ export default function AppShell({
                     className="user-menu__item"
                     type="button"
                     role="menuitem"
-                    onClick={() => closeUserMenu(true)}
+                    onClick={() => handleOpenPage("/incidentes")}
                   >
                     <span className="user-menu__icon" aria-hidden="true">
                       <IncidentIcon />

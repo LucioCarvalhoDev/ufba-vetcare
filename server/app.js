@@ -18,6 +18,8 @@ import { createAvailabilityRouter } from "./availability.js";
 import { createScheduleRouter } from "./schedule.js";
 import { createDashboardRouter } from "./dashboard.js";
 import { createNotificationsRouter } from "./notifications.js";
+import { createProfileRouter } from "./profile.js";
+import { createIncidentsRouter } from "./incidents.js";
 import { createAnnouncementsBusiness } from "./announcements.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -1053,6 +1055,19 @@ export function createVetCareServer({
     HttpError,
   });
 
+  const routerContext = {
+    database,
+    requirePermission,
+    isSameOriginRequest,
+    readJsonBody,
+    sendJson,
+    getClientIp,
+    getUserAgent,
+    HttpError,
+  };
+  const handleProfile = createProfileRouter(routerContext);
+  const handleIncidents = createIncidentsRouter(routerContext);
+
   const handleSchedule = createScheduleRouter({
     database,
     requirePermission,
@@ -1140,6 +1155,17 @@ export function createVetCareServer({
         pathname.startsWith("/api/notifications/")
       ) {
         return handleNotifications(req, res, pathname);
+      }
+
+      if (pathname === "/api/profile" || pathname === "/api/profile/password") {
+        return handleProfile(req, res, pathname);
+      }
+
+      if (
+        pathname === "/api/incidents" ||
+        pathname.startsWith("/api/incidents/")
+      ) {
+        return handleIncidents(req, res, pathname);
       }
 
       if (

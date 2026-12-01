@@ -20,6 +20,9 @@ export function createSessionsRepository(connection) {
   const touchSession = connection.prepare(
     "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?",
   );
+  const deleteOtherSessionsStmt = connection.prepare(
+    "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
+  );
   const deleteExpired = connection.prepare(
     "DELETE FROM sessions WHERE expires_at <= ?",
   );
@@ -59,6 +62,10 @@ export function createSessionsRepository(connection) {
 
     deleteSession(tokenHash) {
       deleteSessionByHash.run(tokenHash);
+    },
+
+    deleteOtherSessions(userId, keepTokenHash) {
+      deleteOtherSessionsStmt.run(userId, keepTokenHash);
     },
 
     deleteExpiredSessions() {

@@ -326,6 +326,7 @@ export default function HomePage() {
       <section
         className="card notifications"
         id="notifications"
+        tabIndex={-1}
         aria-labelledby="notifications-title"
         aria-busy={loadState === "loading"}
       >

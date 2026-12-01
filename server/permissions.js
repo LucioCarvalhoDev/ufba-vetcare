@@ -30,6 +30,9 @@ export const PERMISSIONS = [
   { code: "notifications.manage", module: "notifications", action: "manage", description: "Gerenciar notificações" },
   { code: "announcements.manage", module: "announcements", action: "manage", description: "Gerenciar avisos da clínica" },
   { code: "audit.read", module: "audit", action: "read", description: "Consultar a auditoria" },
+  { code: "profile.manage", module: "profile", action: "manage", description: "Gerenciar o próprio perfil" },
+  { code: "incidents.create", module: "incidents", action: "create", description: "Abrir e acompanhar os próprios incidentes" },
+  { code: "incidents.manage", module: "incidents", action: "manage", description: "Gerenciar todos os incidentes" },
 ];
 
 const ALL_PERMISSIONS = PERMISSIONS.map((permission) => permission.code);
@@ -58,6 +61,8 @@ export const ROLE_DEFINITIONS = [
       "dashboard.read",
       "reports.read",
       "notifications.manage",
+      "profile.manage",
+      "incidents.create",
     ],
   },
   {
@@ -78,6 +83,8 @@ export const ROLE_DEFINITIONS = [
       "vaccinations.write",
       "dashboard.read",
       "notifications.manage",
+      "profile.manage",
+      "incidents.create",
     ],
   },
 ];

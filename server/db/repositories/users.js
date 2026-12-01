@@ -216,6 +216,57 @@ export function createUsersRepository(connection) {
       return getUserAuthById(userId);
     },
 
+    updateProfile(id, { name, email }) {
+      const existing = selectUserById.get(id);
+
+      if (!existing) {
+        throw domainError("USER_NOT_FOUND", "Usuário não encontrado.");
+      }
+
+      const normalizedName = String(name ?? "").trim();
+      const normalizedEmail =
+        email === undefined ? existing.email : normalizeEmail(email);
+
+      if (!normalizedName) {
+        throw domainError("INVALID_NAME", "Nome do usuário é obrigatório.");
+      }
+
+      if (!normalizedEmail) {
+        throw domainError("INVALID_EMAIL", "E-mail do usuário é obrigatório.");
+      }
+
+      const emailOwner = selectUserByEmail.get(normalizedEmail);
+
+      if (emailOwner && emailOwner.id !== id) {
+        throw domainError(
+          "EMAIL_IN_USE",
+          "Já existe um usuário com este e-mail.",
+        );
+      }
+
+      connection
+        .prepare(
+          `UPDATE users
+           SET name = ?, email = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(normalizedName, normalizedEmail, nowIso(), id);
+
+      return getUserAuthById(id);
+    },
+
+    updatePasswordHash(id, passwordHash) {
+      const result = connection
+        .prepare(
+          "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+        )
+        .run(passwordHash, nowIso(), id);
+
+      if (Number(result.changes) === 0) {
+        throw domainError("USER_NOT_FOUND", "Usuário não encontrado.");
+      }
+    },
+
     async updateUser(
       id,
       { name, email, password, roleSlugs = [], isActive = true },

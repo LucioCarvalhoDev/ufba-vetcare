@@ -2322,3 +2322,276 @@ test("API de notificações protege dados e ações por usuário autenticado", a
   );
   assert.equal((await otherListAfterOwnerReadAll.json()).unreadCount, 1);
 });
+
+function jsonRequest(path, method, cookie, body) {
+  return fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", cookie },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function createAndLogin(name, email, password, roleSlugs) {
+  await database.createUser({ name, email, password, roleSlugs });
+  const response = await loginRequest(email, password);
+  return sessionCookie(response);
+}
+
+test("perfil: usuário comum edita nome e senha, mas não o e-mail", async () => {
+  const email = "perfil-vet@vetcare.com";
+  const oldPassword = "SenhaPerfil123!";
+  const cookie = await createAndLogin(
+    "Veterinário Perfil",
+    email,
+    oldPassword,
+    ["veterinario"],
+  );
+  const secondSession = sessionCookie(await loginRequest(email, oldPassword));
+
+  assert.equal((await fetch(`${baseUrl}/api/profile`)).status, 401);
+
+  const profileResponse = await fetch(`${baseUrl}/api/profile`, {
+    headers: { cookie },
+  });
+  const profileBody = await profileResponse.json();
+
+  assert.equal(profileResponse.status, 200);
+  assert.equal(profileBody.profile.email, email);
+  assert.equal(profileBody.canEditEmail, false);
+  assert.equal(profileBody.profile.roles[0].slug, "veterinario");
+
+  const renamed = await jsonRequest("/api/profile", "PUT", cookie, {
+    name: "Veterinário Renomeado",
+  });
+  const renamedBody = await renamed.json();
+
+  assert.equal(renamed.status, 200);
+  assert.equal(renamedBody.user.name, "Veterinário Renomeado");
+  assert.equal(renamedBody.user.email, email);
+
+  const invalidName = await jsonRequest("/api/profile", "PUT", cookie, {
+    name: "ab",
+  });
+  assert.equal(invalidName.status, 400);
+
+  const emailAttempt = await jsonRequest("/api/profile", "PUT", cookie, {
+    name: "Veterinário Renomeado",
+    email: "outro@vetcare.com",
+  });
+  assert.equal(emailAttempt.status, 403);
+  assert.equal(database.getUserAuthById(profileBody.profile.id).email, email);
+
+  const wrongCurrent = await jsonRequest(
+    "/api/profile/password",
+    "POST",
+    cookie,
+    { currentPassword: "SenhaErrada123!", newPassword: "NovaSenha1234!" },
+  );
+  assert.equal(wrongCurrent.status, 400);
+  assert.equal((await wrongCurrent.json()).error.code, "invalid_current_password");
+
+  const weak = await jsonRequest("/api/profile/password", "POST", cookie, {
+    currentPassword: oldPassword,
+    newPassword: "curta",
+  });
+  assert.equal(weak.status, 400);
+
+  const same = await jsonRequest("/api/profile/password", "POST", cookie, {
+    currentPassword: oldPassword,
+    newPassword: oldPassword,
+  });
+  assert.equal(same.status, 400);
+
+  const changed = await jsonRequest("/api/profile/password", "POST", cookie, {
+    currentPassword: oldPassword,
+    newPassword: "NovaSenha1234!",
+  });
+  assert.equal(changed.status, 200);
+
+  const currentStillValid = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { cookie },
+  });
+  const otherSessionRevoked = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { cookie: secondSession },
+  });
+  assert.equal(currentStillValid.status, 200);
+  assert.equal(otherSessionRevoked.status, 401);
+
+  assert.equal((await loginRequest(email, oldPassword)).status, 401);
+  assert.equal((await loginRequest(email, "NovaSenha1234!")).status, 200);
+});
+
+test("perfil: administrador altera o próprio e-mail com unicidade", async () => {
+  const adminCookie = sessionCookie(
+    await loginRequest(TEST_EMAIL, TEST_PASSWORD),
+  );
+  const adminProfile = await (
+    await fetch(`${baseUrl}/api/profile`, { headers: { cookie: adminCookie } })
+  ).json();
+
+  assert.equal(adminProfile.canEditEmail, true);
+  assert.deepEqual(
+    [...adminProfile.profile.permissions].sort(),
+    [...ALL_PERMISSION_CODES].sort(),
+  );
+
+  const duplicate = await jsonRequest("/api/profile", "PUT", adminCookie, {
+    name: "Administrador de Teste",
+    email: "perfil-vet@vetcare.com",
+  });
+  assert.equal(duplicate.status, 409);
+
+  const invalid = await jsonRequest("/api/profile", "PUT", adminCookie, {
+    name: "Administrador de Teste",
+    email: "sem-arroba",
+  });
+  assert.equal(invalid.status, 400);
+
+  const updated = await jsonRequest("/api/profile", "PUT", adminCookie, {
+    name: "Administrador Editado",
+    email: "admin-novo@vetcare.com",
+  });
+  const updatedBody = await updated.json();
+
+  assert.equal(updated.status, 200);
+  assert.equal(updatedBody.user.email, "admin-novo@vetcare.com");
+  assert.equal(updatedBody.user.name, "Administrador Editado");
+
+  const restored = await jsonRequest("/api/profile", "PUT", adminCookie, {
+    name: "Administrador de Teste",
+    email: TEST_EMAIL,
+  });
+  assert.equal(restored.status, 200);
+});
+
+test("incidentes: usuário abre e vê só os seus; administrador gerencia todos", async () => {
+  const vetCookie = await createAndLogin(
+    "Veterinário Incidente",
+    "incidente-vet@vetcare.com",
+    "SenhaIncidente123!",
+    ["veterinario"],
+  );
+  const receptionCookie = await createAndLogin(
+    "Recepção Incidente",
+    "incidente-rec@vetcare.com",
+    "SenhaIncidente123!",
+    ["recepcionista"],
+  );
+  const adminCookie = sessionCookie(
+    await loginRequest(TEST_EMAIL, TEST_PASSWORD),
+  );
+
+  assert.equal((await fetch(`${baseUrl}/api/incidents`)).status, 401);
+
+  const valid = {
+    title: "Agenda não carrega",
+    description: "A agenda semanal fica em branco ao abrir a página.",
+    category: "system",
+    priority: "high",
+  };
+
+  for (const override of [
+    { title: "ab" },
+    { description: "curta" },
+    { category: "inexistente" },
+    { priority: "urgente" },
+  ]) {
+    const response = await jsonRequest("/api/incidents", "POST", vetCookie, {
+      ...valid,
+      ...override,
+    });
+    assert.equal(response.status, 400);
+  }
+
+  const created = await jsonRequest("/api/incidents", "POST", vetCookie, valid);
+  const createdBody = await created.json();
+
+  assert.equal(created.status, 201);
+  assert.equal(createdBody.incident.status, "open");
+  assert.equal(createdBody.incident.createdByName, "Veterinário Incidente");
+
+  await jsonRequest("/api/incidents", "POST", receptionCookie, {
+    ...valid,
+    title: "Erro ao salvar tutor",
+    category: "data",
+    priority: "low",
+  });
+
+  const ownList = await (
+    await fetch(`${baseUrl}/api/incidents`, { headers: { cookie: vetCookie } })
+  ).json();
+
+  assert.equal(ownList.canManage, false);
+  assert.equal(ownList.incidents.length, 1);
+  assert.equal(ownList.incidents[0].id, createdBody.incident.id);
+
+  const adminList = await (
+    await fetch(`${baseUrl}/api/incidents`, { headers: { cookie: adminCookie } })
+  ).json();
+
+  assert.equal(adminList.canManage, true);
+  assert.equal(adminList.incidents.length, 2);
+
+  const filtered = await (
+    await fetch(`${baseUrl}/api/incidents?status=resolved`, {
+      headers: { cookie: adminCookie },
+    })
+  ).json();
+  assert.equal(filtered.incidents.length, 0);
+
+  const path = `/api/incidents/${createdBody.incident.id}`;
+  const denied = await jsonRequest(path, "PATCH", vetCookie, {
+    status: "resolved",
+  });
+  assert.equal(denied.status, 403);
+
+  const invalidStatus = await jsonRequest(path, "PATCH", adminCookie, {
+    status: "fechado",
+  });
+  assert.equal(invalidStatus.status, 400);
+
+  const inProgress = await (
+    await jsonRequest(path, "PATCH", adminCookie, { status: "in_progress" })
+  ).json();
+  assert.equal(inProgress.incident.status, "in_progress");
+  assert.equal(inProgress.incident.resolvedAt, null);
+
+  const resolved = await (
+    await jsonRequest(path, "PATCH", adminCookie, {
+      status: "resolved",
+      resolutionNote: "Cache da agenda limpo.",
+    })
+  ).json();
+  assert.equal(resolved.incident.status, "resolved");
+  assert.equal(resolved.incident.resolutionNote, "Cache da agenda limpo.");
+  assert.ok(resolved.incident.resolvedAt);
+  assert.equal(resolved.incident.resolvedByName, "Administrador de Teste");
+
+  const reopened = await (
+    await jsonRequest(path, "PATCH", adminCookie, { status: "open" })
+  ).json();
+  assert.equal(reopened.incident.resolvedAt, null);
+
+  const missing = await jsonRequest(
+    "/api/incidents/inexistente",
+    "PATCH",
+    adminCookie,
+    { status: "resolved" },
+  );
+  assert.equal(missing.status, 404);
+});
+
+test("catálogo concede incidentes e perfil aos papéis corretos", () => {
+  const roles = Object.fromEntries(
+    ROLE_DEFINITIONS.map((role) => [role.slug, role.permissions]),
+  );
+
+  for (const slug of ["administrador", "recepcionista", "veterinario"]) {
+    assert.ok(roles[slug].includes("profile.manage"));
+    assert.ok(roles[slug].includes("incidents.create"));
+  }
+
+  assert.ok(roles.administrador.includes("incidents.manage"));
+  assert.equal(roles.recepcionista.includes("incidents.manage"), false);
+  assert.equal(roles.veterinario.includes("incidents.manage"), false);
+});
