@@ -36,7 +36,7 @@ export function createAnimalsRepository(connection) {
     "SELECT * FROM animals WHERE id = ?",
   );
   const selectTutorById = connection.prepare(
-    "SELECT id FROM tutors WHERE id = ?",
+    "SELECT id, is_active FROM tutors WHERE id = ?",
   );
   const deleteAnimalStatement = connection.prepare(
     "DELETE FROM animals WHERE id = ?",
@@ -116,6 +116,13 @@ export function createAnimalsRepository(connection) {
         throw domainError("TUTOR_NOT_FOUND", "Tutor não encontrado.");
       }
 
+      if (!tutor.is_active) {
+        throw domainError(
+          "TUTOR_INACTIVE",
+          "Não é possível cadastrar um animal para um tutor inativo.",
+        );
+      }
+
       const normalizedName = String(name ?? "").trim();
       const normalizedSpecies = String(species ?? "").trim();
 
@@ -171,6 +178,13 @@ export function createAnimalsRepository(connection) {
 
       if (!tutor) {
         throw domainError("TUTOR_NOT_FOUND", "Tutor não encontrado.");
+      }
+
+      if (!tutor.is_active && tutorId !== existing.tutor_id) {
+        throw domainError(
+          "TUTOR_INACTIVE",
+          "Não é possível transferir um animal para um tutor inativo.",
+        );
       }
 
       const normalizedName = has("name")

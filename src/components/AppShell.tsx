@@ -13,6 +13,7 @@ type AppShellProps = {
     | "dashboard"
     | "agenda"
     | "minhaAgenda"
+    | "historico"
     | "tutores"
     | "pets"
     | "usuarios"
@@ -55,7 +56,13 @@ const NAV_ITEMS: NavItem[] = [
     to: "/agenda",
     permission: "appointments.read",
   },
-  { key: "historico", label: "Histórico", icon: "H" },
+  {
+    key: "historico",
+    label: "Histórico",
+    icon: "H",
+    to: "/historico",
+    permission: "medical_records.read",
+  },
   {
     key: "tutores",
     label: "Tutores",

@@ -281,6 +281,15 @@ test("cadastra, consulta, filtra e atualiza tutores", () => {
   assert.throws(
     () =>
       database.createTutor({
+        name: "Tutor inativo",
+        isActive: false,
+      }),
+    (error) => error.code === "INVALID_STATUS",
+  );
+
+  assert.throws(
+    () =>
+      database.createTutor({
         name: "Outro Tutor",
         cpf: "123.456.789-00",
       }),
@@ -315,6 +324,7 @@ test("cadastra, consulta, filtra e atualiza tutores", () => {
 test("cadastra animais vinculados, atualiza e respeita integridade", () => {
   const tutor = database.listTutors({ q: "Mariana" })[0];
   assert.ok(tutor);
+  database.updateTutor(tutor.id, { isActive: true });
 
   const animal = database.createAnimal({
     tutorId: tutor.id,
@@ -409,7 +419,6 @@ test("dashboard da clínica resume indicadores, consultas e espécies", async ()
   const tutor = database.createTutor({ name: "Tutor do Dashboard" });
   const inactiveTutor = database.createTutor({
     name: "Tutor Inativo do Dashboard",
-    isActive: false,
   });
   const animal = database.createAnimal({
     tutorId: tutor.id,
@@ -422,6 +431,7 @@ test("dashboard da clínica resume indicadores, consultas e espécies", async ()
     species: "Gato",
     isActive: false,
   });
+  database.updateTutor(inactiveTutor.id, { isActive: false });
   const veterinarian = await database.createUser({
     name: "Veterinário do Dashboard",
     email: "dashboard.vet@vetcare.com",

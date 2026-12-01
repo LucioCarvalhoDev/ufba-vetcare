@@ -7,6 +7,7 @@ import {
   fetchAnimals,
   fetchAppointment,
   fetchSchedule,
+  fetchTutors,
   fetchVeterinarians,
   updateAppointment,
 } from "../lib/api";
@@ -125,6 +126,7 @@ export default function AppointmentFormPage({
   const [status, setStatus] = useState<AppointmentStatus>("scheduled");
   const [notes, setNotes] = useState("");
   const [animals, setAnimals] = useState<Animal[]>([]);
+  const [activeTutorIds, setActiveTutorIds] = useState<Set<string>>(new Set());
   const [veterinarians, setVeterinarians] = useState<Veterinarian[]>([]);
   const [vetSearch, setVetSearch] = useState("");
   const [isLoadingData, setIsLoadingData] = useState(true);
@@ -166,13 +168,20 @@ export default function AppointmentFormPage({
         ? fetchAppointment(appointmentId)
         : Promise.resolve(null);
 
-    Promise.all([fetchAnimals(), appointmentRequest])
-      .then(([animalData, appointment]) => {
+    Promise.all([fetchAnimals(), fetchTutors(), appointmentRequest])
+      .then(([animalData, tutorData, appointment]) => {
         if (!isActiveRequest) {
           return;
         }
 
         setAnimals(animalData);
+        setActiveTutorIds(
+          new Set(
+            tutorData
+              .filter((tutor) => tutor.isActive)
+              .map((tutor) => tutor.id),
+          ),
+        );
 
         if (appointment) {
           setAnimalId(appointment.animalId);
@@ -203,6 +212,12 @@ export default function AppointmentFormPage({
       isActiveRequest = false;
     };
   }, [canWrite, isEdit, appointmentId]);
+
+  const appointmentAnimals = animals.filter(
+    (animal) =>
+      activeTutorIds.has(animal.tutorId) ||
+      (isEdit && animal.id === animalId),
+  );
 
   useEffect(() => {
     if (!canWrite) {
@@ -690,8 +705,12 @@ export default function AppointmentFormPage({
                   clearError("animalId");
                 }}
               >
-                <option value="">Selecione o animal</option>
-                {animals.map((animal) => (
+                <option value="">
+                  {appointmentAnimals.length > 0
+                    ? "Selecione o animal"
+                    : "Nenhum pet disponível com tutor ativo"}
+                </option>
+                {appointmentAnimals.map((animal) => (
                   <option value={animal.id} key={animal.id}>
                     {animal.name} — {animal.tutorName}
                   </option>

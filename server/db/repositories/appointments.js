@@ -89,7 +89,10 @@ export function createAppointmentsRepository(connection) {
      WHERE ap.id = ?`,
   );
   const selectAnimal = connection.prepare(
-    "SELECT id FROM animals WHERE id = ? AND is_active = 1",
+    `SELECT a.id, t.is_active AS tutor_is_active
+     FROM animals a
+     INNER JOIN tutors t ON t.id = a.tutor_id
+     WHERE a.id = ? AND a.is_active = 1`,
   );
   const selectVeterinarian = connection.prepare(
     `SELECT u.id, u.name, u.email
@@ -128,9 +131,21 @@ export function createAppointmentsRepository(connection) {
     return row ? mapAppointmentRow(row) : null;
   }
 
-  function assertReferences(animalId, veterinarianId) {
-    if (!selectAnimal.get(animalId)) {
+  function assertReferences(
+    animalId,
+    veterinarianId,
+    { allowInactiveTutor = false } = {},
+  ) {
+    const animal = selectAnimal.get(animalId);
+    if (!animal) {
       throw domainError("ANIMAL_NOT_FOUND", "Animal não encontrado.");
+    }
+
+    if (!animal.tutor_is_active && !allowInactiveTutor) {
+      throw domainError(
+        "TUTOR_INACTIVE",
+        "Não é possível agendar atendimento para um pet cujo tutor está inativo.",
+      );
     }
 
     if (!selectVeterinarian.get(veterinarianId)) {
@@ -330,7 +345,9 @@ export function createAppointmentsRepository(connection) {
         throw domainError("INVALID_STATUS", "Situação do agendamento inválida.");
       }
 
-      assertReferences(animalId, veterinarianId);
+      assertReferences(animalId, veterinarianId, {
+        allowInactiveTutor: existing.animal_id === animalId,
+      });
       const schedule = normalizeSchedule(scheduledAt, durationMinutes);
       const normalizedNotes = optionalText(notes);
       const timestamp = nowIso();

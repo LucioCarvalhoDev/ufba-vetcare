@@ -323,17 +323,21 @@ export default function TutorFormPage({
             />
           </div>
 
-          <div className="form-field form-field--full">
-            <label htmlFor="tutor-status">Situação</label>
-            <select
-              id="tutor-status"
-              value={isActive ? "active" : "inactive"}
-              onChange={(event) => setIsActive(event.target.value === "active")}
-            >
-              <option value="active">Ativo</option>
-              <option value="inactive">Inativo</option>
-            </select>
-          </div>
+          {isEdit ? (
+            <div className="form-field form-field--full">
+              <label htmlFor="tutor-status">Situação</label>
+              <select
+                id="tutor-status"
+                value={isActive ? "active" : "inactive"}
+                onChange={(event) =>
+                  setIsActive(event.target.value === "active")
+                }
+              >
+                <option value="active">Ativo</option>
+                <option value="inactive">Inativo</option>
+              </select>
+            </div>
+          ) : null}
 
           <div className="form-actions">
             <Link className="button button--ghost" to="/tutores">
