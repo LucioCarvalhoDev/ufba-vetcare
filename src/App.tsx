@@ -13,6 +13,8 @@ import UserFormPage from "./pages/UserFormPage";
 import UsersListPage from "./pages/UsersListPage";
 import VeterinarianDashboardPage from "./pages/VeterinarianDashboardPage";
 import ClinicDashboardPage from "./pages/ClinicDashboardPage";
+import AnnouncementsListPage from "./pages/AnnouncementsListPage";
+import AnnouncementFormPage from "./pages/AnnouncementFormPage";
 import { fetchCurrentUser, logout } from "./lib/api";
 import { navigate, usePathname } from "./lib/navigation";
 import type { AuthUser } from "./types/auth";
@@ -340,6 +342,81 @@ export default function App() {
         />
       </AppShell>
     );
+  }
+
+  if (
+    pathname === "/avisos" ||
+    pathname === "/avisos/novo" ||
+    /^\/avisos\/[^/]+\/editar$/.test(pathname)
+  ) {
+    if (!user.permissions.includes("announcements.manage")) {
+      return (
+        <AppShell
+          user={user}
+          title="Avisos"
+          activeNav="inicio"
+          isLoggingOut={isLoggingOut}
+          onLogout={handleLogout}
+        >
+          <div className="users-page">
+            <div className="users-error" role="alert">
+              Você não tem permissão para gerenciar avisos.
+            </div>
+          </div>
+        </AppShell>
+      );
+    }
+
+    if (pathname === "/avisos") {
+      return (
+        <AppShell
+          user={user}
+          title="Avisos"
+          activeNav="avisos"
+          isLoggingOut={isLoggingOut}
+          onLogout={handleLogout}
+        >
+          <AnnouncementsListPage user={user} />
+        </AppShell>
+      );
+    }
+
+    if (pathname === "/avisos/novo") {
+      return (
+        <AppShell
+          user={user}
+          title="Novo aviso"
+          activeNav="avisos"
+          isLoggingOut={isLoggingOut}
+          onLogout={handleLogout}
+        >
+          <AnnouncementFormPage user={user} mode="create" />
+        </AppShell>
+      );
+    }
+
+    const editAnnouncementMatch = pathname.match(
+      /^\/avisos\/([^/]+)\/editar$/,
+    );
+
+    if (editAnnouncementMatch) {
+      return (
+        <AppShell
+          user={user}
+          title="Editar aviso"
+          activeNav="avisos"
+          isLoggingOut={isLoggingOut}
+          onLogout={handleLogout}
+        >
+          <AnnouncementFormPage
+            key={`announcement-edit-${editAnnouncementMatch[1]}`}
+            user={user}
+            mode="edit"
+            announcementId={editAnnouncementMatch[1]}
+          />
+        </AppShell>
+      );
+    }
   }
 
   return (
