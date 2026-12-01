@@ -36,7 +36,10 @@ export function createMedicalRecordsRepository(connection) {
      WHERE mr.id = ?`,
   );
   const selectAnimal = connection.prepare(
-    "SELECT id FROM animals WHERE id = ?",
+    `SELECT a.id, t.is_active AS tutor_is_active
+     FROM animals a
+     INNER JOIN tutors t ON t.id = a.tutor_id
+     WHERE a.id = ?`,
   );
   const selectVeterinarian = connection.prepare(
     `SELECT u.id
@@ -67,7 +70,8 @@ export function createMedicalRecordsRepository(connection) {
         );
       }
 
-      if (!selectAnimal.get(normalizedAnimalId)) {
+      const animal = selectAnimal.get(normalizedAnimalId);
+      if (!animal) {
         throw domainError("ANIMAL_NOT_FOUND", "Animal não encontrado.");
       }
 
@@ -104,8 +108,16 @@ export function createMedicalRecordsRepository(connection) {
         );
       }
 
-      if (!selectAnimal.get(normalizedAnimalId)) {
+      const animal = selectAnimal.get(normalizedAnimalId);
+      if (!animal) {
         throw domainError("ANIMAL_NOT_FOUND", "Animal não encontrado.");
+      }
+
+      if (!animal.tutor_is_active) {
+        throw domainError(
+          "TUTOR_INACTIVE",
+          "Não é possível adicionar registros clínicos para um pet cujo tutor está inativo.",
+        );
       }
 
       const normalizedVeterinarianId =

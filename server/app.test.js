@@ -981,6 +981,191 @@ test("API de tutores e animais aplica CRUD, filtros, RBAC e auditoria", async ()
   ]);
 });
 
+test("tutor inativo bloqueia novos pets, consultas e registros clínicos", async () => {
+  const adminLogin = await loginRequest(TEST_EMAIL, TEST_PASSWORD);
+  const adminCookie = sessionCookie(adminLogin);
+  const veterinarian = await database.createUser({
+    name: "Veterinário Tutor Inativo",
+    email: "vet.tutor-inativo@vetcare.com",
+    password: "SenhaVetTutorInativo123!",
+    roleSlugs: ["veterinario"],
+  });
+  const veterinarianLogin = await loginRequest(
+    veterinarian.email,
+    "SenhaVetTutorInativo123!",
+  );
+  const veterinarianCookie = sessionCookie(veterinarianLogin);
+
+  const inactiveTutorResponse = await fetch(`${baseUrl}/api/tutors`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: adminCookie,
+    },
+    body: JSON.stringify({ name: "Tutor Inativo Novo", isActive: false }),
+  });
+  assert.equal(inactiveTutorResponse.status, 400);
+
+  const tutor = await database.createTutor({ name: "Tutor para Inativar" });
+  const animal = await database.createAnimal({
+    tutorId: tutor.id,
+    name: "Pet de Tutor Inativo",
+    species: "Gato",
+  });
+  const appointment = database.createAppointment({
+    animalId: animal.id,
+    veterinarianId: veterinarian.id,
+    type: "consultation",
+    scheduledAt: "2031-04-10T10:00:00.000Z",
+    durationMinutes: 30,
+  });
+  database.createMedicalRecord({
+    animalId: animal.id,
+    veterinarianId: veterinarian.id,
+    appointmentId: appointment.id,
+    type: "evolution",
+    title: "Atendimento anterior",
+    description: "Registro criado enquanto o tutor estava ativo.",
+    attendedAt: "2031-04-10T10:00:00.000Z",
+  });
+
+  const deactivateTutorResponse = await fetch(
+    `${baseUrl}/api/tutors/${tutor.id}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: adminCookie,
+      },
+      body: JSON.stringify({ name: tutor.name, isActive: false }),
+    },
+  );
+  assert.equal(deactivateTutorResponse.status, 200);
+
+  const createAnimalResponse = await fetch(`${baseUrl}/api/animals`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: adminCookie,
+    },
+    body: JSON.stringify({
+      tutorId: tutor.id,
+      name: "Pet bloqueado",
+      species: "Cão",
+    }),
+  });
+  assert.equal(createAnimalResponse.status, 409);
+  assert.equal(
+    (await createAnimalResponse.json()).error.code,
+    "tutor_inactive",
+  );
+
+  const createAppointmentResponse = await fetch(
+    `${baseUrl}/api/appointments`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        animalId: animal.id,
+        veterinarianId: veterinarian.id,
+        type: "vaccination",
+        scheduledAt: "2031-04-11T10:00:00.000Z",
+        durationMinutes: 30,
+      }),
+    },
+  );
+  assert.equal(createAppointmentResponse.status, 409);
+  assert.equal(
+    (await createAppointmentResponse.json()).error.code,
+    "tutor_inactive",
+  );
+
+  const createMedicalRecordResponse = await fetch(
+    `${baseUrl}/api/animals/${animal.id}/history`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: veterinarianCookie,
+      },
+      body: JSON.stringify({
+        type: "diagnosis",
+        title: "Novo registro bloqueado",
+        description: "Tutor inativo.",
+        attendedAt: "2031-04-11T10:00:00.000Z",
+      }),
+    },
+  );
+  assert.equal(createMedicalRecordResponse.status, 409);
+  assert.equal(
+    (await createMedicalRecordResponse.json()).error.code,
+    "tutor_inactive",
+  );
+
+  const updateAnimalResponse = await fetch(
+    `${baseUrl}/api/animals/${animal.id}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        tutorId: tutor.id,
+        name: animal.name,
+        species: animal.species,
+        breed: animal.breed,
+        sex: animal.sex,
+        birthDate: animal.birthDate,
+        notes: "Cadastro existente continua editável.",
+        isActive: animal.isActive,
+      }),
+    },
+  );
+  assert.equal(updateAnimalResponse.status, 200);
+
+  const updateAppointmentResponse = await fetch(
+    `${baseUrl}/api/appointments/${appointment.id}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        animalId: animal.id,
+        veterinarianId: veterinarian.id,
+        type: "consultation",
+        scheduledAt: "2031-04-10T11:00:00.000Z",
+        durationMinutes: 30,
+        status: "scheduled",
+        notes: "Agendamento existente atualizado.",
+      }),
+    },
+  );
+  assert.equal(updateAppointmentResponse.status, 200);
+
+  const historyResponse = await fetch(
+    `${baseUrl}/api/animals/${animal.id}/history`,
+    { headers: { cookie: veterinarianCookie } },
+  );
+  assert.equal(historyResponse.status, 200);
+  assert.equal((await historyResponse.json()).total, 1);
+
+  const cancelAppointmentResponse = await fetch(
+    `${baseUrl}/api/appointments/${appointment.id}/cancel`,
+    { method: "POST", headers: { cookie: adminCookie } },
+  );
+  assert.equal(cancelAppointmentResponse.status, 200);
+  assert.equal(
+    (await cancelAppointmentResponse.json()).appointment.status,
+    "cancelled",
+  );
+});
+
 test("API de histórico clínico controla acesso, valida e ordena registros", async () => {
   const veterinarian = await database.createUser({
     name: "Veterinária do Histórico",

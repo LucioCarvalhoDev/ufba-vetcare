@@ -55,6 +55,7 @@ O repositório reúne:
 
 - CRUD completo de tutores.
 - CRUD completo de animais, vinculados a um tutor.
+- Tutores novos são cadastrados ativos; tutores inativos não recebem novos pets, agendamentos ou registros clínicos. O histórico existente continua consultável.
 - Filtros por busca, tutor e situação.
 - Exclusão com confirmação.
 - Bloqueio de exclusão de tutor com animais vinculados.

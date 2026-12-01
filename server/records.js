@@ -212,6 +212,7 @@ function toHttpError(error, HttpError) {
     error.code === "CPF_IN_USE" ||
     error.code === "TUTOR_HAS_ANIMALS" ||
     error.code === "ANIMAL_HAS_APPOINTMENTS" ||
+    error.code === "TUTOR_INACTIVE" ||
     error.code === "APPOINTMENT_MISMATCH"
   ) {
     return new HttpError(409, error.code.toLowerCase(), error.message);

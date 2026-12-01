@@ -102,6 +102,13 @@ export function createTutorsRepository(connection) {
         throw domainError("INVALID_NAME", "Nome do tutor é obrigatório.");
       }
 
+      if (isActive !== true) {
+        throw domainError(
+          "INVALID_STATUS",
+          "Um novo tutor deve ser cadastrado como ativo.",
+        );
+      }
+
       const normalizedCpf = optionalText(cpf);
 
       if (normalizedCpf && selectTutorByCpf.get(normalizedCpf)) {

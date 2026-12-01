@@ -14,6 +14,10 @@ function toHttpError(error, HttpError) {
     return new HttpError(409, "appointment_conflict", error.message);
   }
 
+  if (error.code === "TUTOR_INACTIVE") {
+    return new HttpError(409, "tutor_inactive", error.message);
+  }
+
   if (String(error.code).startsWith("INVALID_")) {
     return new HttpError(400, error.code.toLowerCase(), error.message);
   }

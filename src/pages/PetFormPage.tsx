@@ -42,6 +42,10 @@ export default function PetFormPage({
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const selectableTutors = tutors.filter(
+    (tutor) => tutor.isActive || (isEdit && tutor.id === tutorId),
+  );
+
   useEffect(() => {
     if (!canWrite) {
       setIsLoadingData(false);
@@ -252,11 +256,14 @@ export default function PetFormPage({
           </p>
         </header>
 
-        {tutors.length === 0 ? (
+        {selectableTutors.length === 0 ? (
           <div className="form-alert" role="alert">
-            Nenhum tutor cadastrado. Cadastre um tutor antes de criar um pet.{" "}
-            <Link className="table-link" to="/tutores/novo">
-              Cadastrar tutor
+            {tutors.length === 0
+              ? "Nenhum tutor cadastrado. "
+              : "Não há tutores ativos para vincular. "}
+            Cadastre ou ative um tutor antes de criar um pet.{" "}
+            <Link className="table-link" to="/tutores">
+              Gerenciar tutores
             </Link>
           </div>
         ) : null}
@@ -280,7 +287,7 @@ export default function PetFormPage({
               }}
             >
               <option value="">Selecione um tutor</option>
-              {tutors.map((tutor) => (
+              {selectableTutors.map((tutor) => (
                 <option value={tutor.id} key={tutor.id}>
                   {tutor.name}
                   {tutor.isActive ? "" : " (inativo)"}
@@ -418,7 +425,7 @@ export default function PetFormPage({
             <button
               className="button button--primary"
               type="submit"
-              disabled={isSubmitting || tutors.length === 0}
+              disabled={isSubmitting || selectableTutors.length === 0}
             >
               {isSubmitting
                 ? isEdit
