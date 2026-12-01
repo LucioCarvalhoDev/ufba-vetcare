@@ -981,6 +981,145 @@ test("API de tutores e animais aplica CRUD, filtros, RBAC e auditoria", async ()
   ]);
 });
 
+test("API de histórico clínico controla acesso, valida e ordena registros", async () => {
+  const veterinarian = await database.createUser({
+    name: "Veterinária do Histórico",
+    email: "vet.historico@vetcare.com",
+    password: "SenhaVetHistorico123!",
+    roleSlugs: ["veterinario"],
+  });
+  const receptionist = await database.createUser({
+    name: "Recepcionista do Histórico",
+    email: "recepcionista.historico@vetcare.com",
+    password: "SenhaRecepcionistaHistorico123!",
+    roleSlugs: ["recepcionista"],
+  });
+  const tutor = await database.createTutor({ name: "Tutor do Histórico" });
+  const animal = await database.createAnimal({
+    tutorId: tutor.id,
+    name: "Pet do Histórico",
+    species: "Cão",
+  });
+  const appointment = database.createAppointment({
+    animalId: animal.id,
+    veterinarianId: veterinarian.id,
+    type: "consultation",
+    scheduledAt: "2030-01-15T13:00:00.000Z",
+    durationMinutes: 30,
+  });
+
+  const veterinarianLogin = await loginRequest(
+    veterinarian.email,
+    "SenhaVetHistorico123!",
+  );
+  const veterinarianCookie = sessionCookie(veterinarianLogin);
+  const receptionistLogin = await loginRequest(
+    receptionist.email,
+    "SenhaRecepcionistaHistorico123!",
+  );
+  const receptionistCookie = sessionCookie(receptionistLogin);
+  const historyUrl = `${baseUrl}/api/animals/${animal.id}/history`;
+
+  const anonymousResponse = await fetch(historyUrl);
+  assert.equal(anonymousResponse.status, 401);
+
+  const receptionistResponse = await fetch(historyUrl, {
+    headers: { cookie: receptionistCookie },
+  });
+  assert.equal(receptionistResponse.status, 403);
+
+  const createResponse = await fetch(historyUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: veterinarianCookie,
+    },
+    body: JSON.stringify({
+      appointmentId: appointment.id,
+      type: "diagnosis",
+      title: "Dermatite",
+      description: "Irritação na pele; orientar retorno.",
+      attendedAt: "2030-01-15T13:30:00.000Z",
+    }),
+  });
+  const createBody = await createResponse.json();
+
+  assert.equal(createResponse.status, 201);
+  assert.equal(createBody.medicalRecord.animalId, animal.id);
+  assert.equal(createBody.medicalRecord.veterinarianId, veterinarian.id);
+  assert.equal(createBody.medicalRecord.appointmentId, appointment.id);
+
+  const impersonationResponse = await fetch(historyUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: veterinarianCookie,
+    },
+    body: JSON.stringify({
+      veterinarianId: database.getUserAuthByEmail(TEST_EMAIL).id,
+      type: "evolution",
+      title: "Registro em nome de outro usuário",
+      description: "Não deve ser aceito.",
+      attendedAt: "2030-01-15T13:30:00.000Z",
+    }),
+  });
+  assert.equal(impersonationResponse.status, 403);
+
+  const invalidTypeResponse = await fetch(historyUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: veterinarianCookie,
+    },
+    body: JSON.stringify({
+      type: "unknown",
+      title: "Registro inválido",
+      description: "Tipo não suportado.",
+      attendedAt: "2030-01-15T13:30:00.000Z",
+    }),
+  });
+  assert.equal(invalidTypeResponse.status, 400);
+
+  const secondCreateResponse = await fetch(historyUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: veterinarianCookie,
+    },
+    body: JSON.stringify({
+      type: "vaccination",
+      title: "Vacina antirrábica",
+      description: "Dose anual aplicada.",
+      attendedAt: "2030-02-15T13:30:00.000Z",
+    }),
+  });
+  const secondCreateBody = await secondCreateResponse.json();
+  assert.equal(secondCreateResponse.status, 201);
+
+  const historyResponse = await fetch(historyUrl, {
+    headers: { cookie: veterinarianCookie },
+  });
+  const historyBody = await historyResponse.json();
+
+  assert.equal(historyResponse.status, 200);
+  assert.equal(historyBody.total, 2);
+  assert.equal(
+    historyBody.medicalRecords[0].id,
+    secondCreateBody.medicalRecord.id,
+  );
+  assert.equal(historyBody.medicalRecords[1].id, createBody.medicalRecord.id);
+
+  const audit = database.connection
+    .prepare(
+      `SELECT action, actor_email
+       FROM audit_logs
+       WHERE action = 'medical_records.create' AND resource = ?`,
+    )
+    .get(createBody.medicalRecord.id);
+  assert.equal(audit.action, "medical_records.create");
+  assert.equal(audit.actor_email, veterinarian.email);
+});
+
 test("API de agendamentos cobre CRUD, conflito, cancelamento e auditoria", async () => {
   const adminLogin = await loginRequest(TEST_EMAIL, TEST_PASSWORD);
   const adminCookie = sessionCookie(adminLogin);

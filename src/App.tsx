@@ -6,6 +6,7 @@ import AppointmentsListPage from "./pages/AppointmentsListPage";
 import HomePage from "./pages/HomePage";
 import PetsListPage from "./pages/PetsListPage";
 import PetFormPage from "./pages/PetFormPage";
+import PetHistoryPage from "./pages/PetHistoryPage";
 import TutorFormPage from "./pages/TutorFormPage";
 import TutorsListPage from "./pages/TutorsListPage";
 import LoginPage from "./pages/LoginPage";
@@ -228,6 +229,38 @@ export default function App() {
         onLogout={handleLogout}
       >
         <PetsListPage user={user} />
+      </AppShell>
+    );
+  }
+
+  if (pathname === "/historico") {
+    if (!user.permissions.includes("medical_records.read")) {
+      return (
+        <AppShell
+          user={user}
+          title="Histórico"
+          activeNav="inicio"
+          isLoggingOut={isLoggingOut}
+          onLogout={handleLogout}
+        >
+          <div className="users-page">
+            <div className="users-error" role="alert">
+              Você não tem permissão para consultar prontuários.
+            </div>
+          </div>
+        </AppShell>
+      );
+    }
+
+    return (
+      <AppShell
+        user={user}
+        title="Histórico"
+        activeNav="historico"
+        isLoggingOut={isLoggingOut}
+        onLogout={handleLogout}
+      >
+        <PetHistoryPage user={user} />
       </AppShell>
     );
   }

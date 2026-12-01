@@ -45,6 +45,10 @@ import type {
   CreateAnnouncementInput,
   UpdateAnnouncementInput,
 } from "../types/announcements";
+import type {
+  MedicalRecord,
+  MedicalRecordInput,
+} from "../types/medical-records";
 
 type ApiErrorPayload = {
   error?: {
@@ -530,4 +534,32 @@ export async function deleteAnimal(id: string): Promise<void> {
   await request<void>(`/animals/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+export async function fetchMedicalRecords(
+  animalId: string,
+): Promise<MedicalRecord[]> {
+  const response = await request<{
+    medicalRecords: MedicalRecord[];
+    total: number;
+  }>(`/animals/${encodeURIComponent(animalId)}/history`, {
+    method: "GET",
+  });
+
+  return response.medicalRecords;
+}
+
+export async function createMedicalRecord(
+  animalId: string,
+  input: MedicalRecordInput,
+): Promise<MedicalRecord> {
+  const response = await request<{ medicalRecord: MedicalRecord }>(
+    `/animals/${encodeURIComponent(animalId)}/history`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+
+  return response.medicalRecord;
 }
