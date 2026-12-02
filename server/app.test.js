@@ -1486,6 +1486,60 @@ test("API de histórico clínico controla acesso, valida e ordena registros", as
   assert.equal(audit.actor_email, veterinarian.email);
 });
 
+test("repositório persiste e valida dados estruturados de vacinação", async () => {
+  const veterinarian = await database.createUser({
+    name: "Veterinário da Vacinação",
+    email: "vet.vacinacao@vetcare.com",
+    password: "SenhaVetVacinacao123!",
+    roleSlugs: ["veterinario"],
+  });
+  const tutor = await database.createTutor({ name: "Tutor da Vacinação" });
+  const animal = await database.createAnimal({
+    tutorId: tutor.id,
+    name: "Pet da Vacinação",
+    species: "Cão",
+  });
+
+  const input = {
+    animalId: animal.id,
+    veterinarianId: veterinarian.id,
+    type: "vaccination",
+    title: "Antirrábica",
+    description: "Dose aplicada conforme protocolo.",
+    attendedAt: "2030-01-15T13:30:00.000Z",
+    vaccineType: "  Antirrábica  ",
+    nextDoseAt: "2031-01-15",
+  };
+  const record = database.createMedicalRecord(input);
+  const listedRecord = database.listMedicalRecordsByAnimal(animal.id)[0];
+
+  assert.equal(record.vaccineType, "Antirrábica");
+  assert.equal(record.nextDoseAt, "2031-01-15");
+  assert.equal(listedRecord.vaccineType, "Antirrábica");
+  assert.equal(listedRecord.nextDoseAt, "2031-01-15");
+
+  assert.throws(
+    () => database.createMedicalRecord({ ...input, nextDoseAt: null }),
+    { code: "INVALID_NEXT_DOSE_DATE" },
+  );
+  assert.throws(
+    () =>
+      database.createMedicalRecord({
+        ...input,
+        nextDoseAt: "2030-01-14",
+      }),
+    { code: "INVALID_NEXT_DOSE_DATE" },
+  );
+  assert.throws(
+    () =>
+      database.createMedicalRecord({
+        ...input,
+        nextDoseAt: "2031-02-30",
+      }),
+    { code: "INVALID_NEXT_DOSE_DATE" },
+  );
+});
+
 test("API de agendamentos cobre CRUD, conflito, cancelamento e auditoria", async () => {
   const adminLogin = await loginRequest(TEST_EMAIL, TEST_PASSWORD);
   const adminCookie = sessionCookie(adminLogin);
