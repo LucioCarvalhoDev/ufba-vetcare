@@ -12,6 +12,10 @@ import {
   updateAppointment,
 } from "../lib/api";
 import {
+  APPOINTMENT_STATUS_LABELS,
+  APPOINTMENT_TYPE_LABELS,
+} from "../lib/appointment-labels";
+import {
   formatDate,
   formatTime,
   fromDateTimeLocal,
@@ -40,15 +44,15 @@ type AppointmentFormPageProps = {
 type FormErrors = Record<string, string>;
 
 const TYPES: { value: AppointmentType; label: string }[] = [
-  { value: "consultation", label: "Consulta" },
-  { value: "surgery", label: "Operação" },
-  { value: "vaccination", label: "Vacinação" },
+  { value: "consultation", label: APPOINTMENT_TYPE_LABELS.consultation },
+  { value: "surgery", label: APPOINTMENT_TYPE_LABELS.surgery },
+  { value: "vaccination", label: APPOINTMENT_TYPE_LABELS.vaccination },
 ];
 
-const STATUSES: { value: AppointmentStatus; label: string }[] = [
-  { value: "scheduled", label: "Agendada" },
-  { value: "completed", label: "Concluída" },
-  { value: "cancelled", label: "Cancelada" },
+const LEGACY_STATUSES: AppointmentStatus[] = [
+  "scheduled",
+  "completed",
+  "cancelled",
 ];
 
 function localDateKey(date: Date) {
@@ -627,6 +631,8 @@ export default function AppointmentFormPage({
   );
   const hasNoVets = !isLoadingVets && veterinarians.length === 0;
   const missingData = animals.length === 0 || hasNoVets;
+  const isLifecycleLocked =
+    status === "in_progress" || status === "unavailable";
   const search = vetSearch.trim().toLocaleLowerCase("pt-BR");
   const visibleVeterinarians = veterinarians.filter(
     (veterinarian) =>
@@ -817,16 +823,27 @@ export default function AppointmentFormPage({
                 <select
                   id="appointment-status"
                   value={status}
+                  disabled={isLifecycleLocked}
                   onChange={(event) =>
                     setStatus(event.target.value as AppointmentStatus)
                   }
                 >
-                  {STATUSES.map((option) => (
-                    <option value={option.value} key={option.value}>
-                      {option.label}
+                  {isLifecycleLocked ? (
+                    <option value={status}>
+                      {APPOINTMENT_STATUS_LABELS[status]}
+                    </option>
+                  ) : null}
+                  {LEGACY_STATUSES.map((option) => (
+                    <option value={option} key={option}>
+                      {APPOINTMENT_STATUS_LABELS[option]}
                     </option>
                   ))}
                 </select>
+                {isLifecycleLocked ? (
+                  <p className="form-hint">
+                    A situação é alterada na tela da Consulta.
+                  </p>
+                ) : null}
               </div>
             ) : null}
 

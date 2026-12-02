@@ -1,5 +1,14 @@
 export type AppointmentType = "consultation" | "surgery" | "vaccination";
-export type AppointmentStatus = "scheduled" | "completed" | "cancelled";
+export type AppointmentStatus =
+  | "scheduled"
+  | "in_progress"
+  | "unavailable"
+  | "completed"
+  | "cancelled";
+export type AppointmentLifecycleStatus =
+  | "in_progress"
+  | "unavailable"
+  | "completed";
 
 export type Appointment = {
   id: string;

@@ -25,6 +25,7 @@ export type VeterinarianDashboard = {
     total: number;
     completed: number;
     pending: number;
+    unavailable: number;
     cancelled: number;
   };
   appointments: DashboardAppointment[];

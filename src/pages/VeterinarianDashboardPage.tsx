@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { fetchVeterinarianDashboard } from "../lib/api";
+import { APPOINTMENT_STATUS_LABELS } from "../lib/appointment-labels";
 import { formatTime } from "../lib/format";
 import { Link } from "../lib/navigation";
 import type { AuthUser } from "../types/auth";
-import type { AppointmentStatus } from "../types/appointments";
 import type { VeterinarianDashboard } from "../types/dashboard";
 import "./AppointmentsPage.css";
 import "./VeterinarianDashboardPage.css";
@@ -13,11 +13,6 @@ type VeterinarianDashboardPageProps = {
 };
 
 const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const STATUS_LABELS: Record<AppointmentStatus, string> = {
-  scheduled: "Agendada",
-  completed: "Concluída",
-  cancelled: "Cancelada",
-};
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -174,6 +169,11 @@ export default function VeterinarianDashboardPage({
     },
     { key: "pending", label: "Pendentes", value: dashboard.metrics.pending },
     {
+      key: "unavailable",
+      label: "Indisponíveis",
+      value: dashboard.metrics.unavailable,
+    },
+    {
       key: "cancelled",
       label: "Canceladas",
       value: dashboard.metrics.cancelled,
@@ -266,7 +266,7 @@ export default function VeterinarianDashboardPage({
                                 className="status-badge__dot"
                                 aria-hidden="true"
                               />
-                              {STATUS_LABELS[appointment.status]}
+                              {APPOINTMENT_STATUS_LABELS[appointment.status]}
                             </span>
                           </div>
                           <span className="doctor-timeline__tutor">

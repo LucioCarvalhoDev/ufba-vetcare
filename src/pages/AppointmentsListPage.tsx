@@ -6,6 +6,11 @@ import {
   fetchVeterinarians,
 } from "../lib/api";
 import {
+  APPOINTMENT_STATUS_LABELS,
+  APPOINTMENT_STATUS_ORDER,
+  APPOINTMENT_TYPE_LABELS,
+} from "../lib/appointment-labels";
+import {
   formatDate,
   formatTime,
   getInitials,
@@ -24,18 +29,6 @@ import "./AppointmentsPage.css";
 
 type AppointmentsListPageProps = {
   user: AuthUser;
-};
-
-const TYPE_LABELS: Record<AppointmentType, string> = {
-  consultation: "Consulta",
-  surgery: "Operação",
-  vaccination: "Vacinação",
-};
-
-const STATUS_LABELS: Record<AppointmentStatus, string> = {
-  scheduled: "Agendada",
-  completed: "Concluída",
-  cancelled: "Cancelada",
 };
 
 export default function AppointmentsListPage({
@@ -277,9 +270,11 @@ export default function AppointmentsListPage({
             }
           >
             <option value="">Todas</option>
-            <option value="scheduled">Agendada</option>
-            <option value="completed">Concluída</option>
-            <option value="cancelled">Cancelada</option>
+            {APPOINTMENT_STATUS_ORDER.map((option) => (
+              <option value={option} key={option}>
+                {APPOINTMENT_STATUS_LABELS[option]}
+              </option>
+            ))}
           </select>
         </label>
 
@@ -397,7 +392,7 @@ export default function AppointmentsListPage({
                       <span
                         className={`appointment-type appointment-type--${appointment.type}`}
                       >
-                        {TYPE_LABELS[appointment.type]}
+                        {APPOINTMENT_TYPE_LABELS[appointment.type]}
                       </span>
                     </td>
                     <td>{appointment.veterinarianName}</td>
@@ -409,7 +404,7 @@ export default function AppointmentsListPage({
                           className="status-badge__dot"
                           aria-hidden="true"
                         />
-                        {STATUS_LABELS[appointment.status]}
+                        {APPOINTMENT_STATUS_LABELS[appointment.status]}
                       </span>
                     </td>
                     {canWrite ? (
