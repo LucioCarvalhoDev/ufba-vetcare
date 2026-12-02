@@ -291,8 +291,13 @@ export function createDashboardRepository(connection) {
         total: appointments.length,
         completed: appointments.filter((item) => item.status === "completed")
           .length,
-        pending: appointments.filter((item) => item.status === "scheduled")
-          .length,
+        pending: appointments.filter(
+          (item) =>
+            item.status === "scheduled" || item.status === "in_progress",
+        ).length,
+        unavailable: appointments.filter(
+          (item) => item.status === "unavailable",
+        ).length,
         cancelled: appointments.filter((item) => item.status === "cancelled")
           .length,
       };

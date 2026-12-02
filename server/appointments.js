@@ -1,5 +1,11 @@
 const TYPES = new Set(["consultation", "surgery", "vaccination"]);
-const STATUSES = new Set(["scheduled", "completed", "cancelled"]);
+const STATUSES = new Set([
+  "scheduled",
+  "in_progress",
+  "unavailable",
+  "completed",
+  "cancelled",
+]);
 
 function toHttpError(error, HttpError) {
   if (
@@ -12,6 +18,18 @@ function toHttpError(error, HttpError) {
 
   if (error.code === "APPOINTMENT_CONFLICT") {
     return new HttpError(409, "appointment_conflict", error.message);
+  }
+
+  if (error.code === "INVALID_STATUS_TRANSITION") {
+    return new HttpError(409, "invalid_status_transition", error.message);
+  }
+
+  if (error.code === "FORBIDDEN_APPOINTMENT_TRANSITION") {
+    return new HttpError(
+      403,
+      "forbidden_appointment_transition",
+      error.message,
+    );
   }
 
   if (error.code === "TUTOR_INACTIVE") {
@@ -112,7 +130,7 @@ export function createAppointmentsRouter({
   getUserAgent,
   HttpError,
 }) {
-  function audit(authUser, action, resourceId, req) {
+  function audit(authUser, action, resourceId, req, metadata = null) {
     database.recordAudit({
       userId: authUser.id,
       actorEmail: authUser.email,
@@ -121,6 +139,7 @@ export function createAppointmentsRouter({
       result: "success",
       ipAddress: getClientIp(req),
       userAgent: getUserAgent(req),
+      metadata,
     });
   }
 
@@ -165,6 +184,51 @@ export function createAppointmentsRouter({
       }
 
       return sendJson(res, 200, { veterinarians });
+    }
+
+    const statusMatch = pathname.match(
+      /^\/api\/appointments\/([^/]+)\/status$/,
+    );
+
+    if (statusMatch && req.method === "POST") {
+      if (!isSameOriginRequest(req)) {
+        throw new HttpError(403, "forbidden_origin", "Origem não autorizada.");
+      }
+
+      const authUser = requirePermission(req, res, "appointments.write");
+      const body = await readJsonBody(req);
+      const status =
+        typeof body.status === "string" ? body.status.trim() : "";
+
+      if (!status) {
+        throw new HttpError(
+          400,
+          "invalid_status",
+          "Informe a situação desejada.",
+        );
+      }
+
+      let appointment;
+
+      try {
+        appointment = database.updateAppointmentStatus(
+          decodeURIComponent(statusMatch[1]),
+          status,
+          {
+            actorId: authUser.id,
+            isAdmin: authUser.roles.some(
+              (role) => role.slug === "administrador",
+            ),
+          },
+        );
+      } catch (error) {
+        throw toHttpError(error, HttpError);
+      }
+
+      audit(authUser, "appointments.status", appointment.id, req, {
+        status: appointment.status,
+      });
+      return sendJson(res, 200, { appointment });
     }
 
     const cancelMatch = pathname.match(

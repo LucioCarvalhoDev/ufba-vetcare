@@ -1875,9 +1875,10 @@ test("API de agendamentos cobre CRUD, conflito, cancelamento e auditoria", async
       `SELECT DISTINCT action
        FROM audit_logs
        WHERE action LIKE 'appointments.%'
+         AND resource IN (?, ?)
        ORDER BY action`,
     )
-    .all()
+    .all(appointmentId, rebookAppointment.id)
     .map((row) => row.action);
 
   assert.deepEqual(auditActions, [
@@ -1885,6 +1886,295 @@ test("API de agendamentos cobre CRUD, conflito, cancelamento e auditoria", async
     "appointments.create",
     "appointments.update",
   ]);
+});
+
+test("API do ciclo de vida exige veterinário responsável e audita a transição", async () => {
+  const adminLogin = await loginRequest(TEST_EMAIL, TEST_PASSWORD);
+  const adminCookie = sessionCookie(adminLogin);
+
+  const vet = await database.createUser({
+    name: "Veterinária do Ciclo na API",
+    email: "vet.ciclo.api@vetcare.com",
+    password: "SenhaVetCicloApi123!",
+    roleSlugs: ["veterinario"],
+  });
+  const otherVet = await database.createUser({
+    name: "Veterinário de Outro Ciclo na API",
+    email: "vet.outro.ciclo.api@vetcare.com",
+    password: "SenhaOutroVetCicloApi123!",
+    roleSlugs: ["veterinario"],
+  });
+  const receptionist = await database.createUser({
+    name: "Recepcionista do Ciclo na API",
+    email: "recepcao.ciclo.api@vetcare.com",
+    password: "SenhaRecepCicloApi123!",
+    roleSlugs: ["recepcionista"],
+  });
+  const tutor = database.createTutor({
+    name: "Tutor do Ciclo na API",
+    cpf: "999.888.777-66",
+    email: "tutor.ciclo.api@vetcare.com",
+  });
+  const animal = database.createAnimal({
+    tutorId: tutor.id,
+    name: "Pet do Ciclo na API",
+    species: "Cão",
+  });
+  const vetLogin = await loginRequest(vet.email, "SenhaVetCicloApi123!");
+  const vetCookie = sessionCookie(vetLogin);
+  const otherVetLogin = await loginRequest(
+    otherVet.email,
+    "SenhaOutroVetCicloApi123!",
+  );
+  const otherVetCookie = sessionCookie(otherVetLogin);
+  const receptionistLogin = await loginRequest(
+    receptionist.email,
+    "SenhaRecepCicloApi123!",
+  );
+  const receptionistCookie = sessionCookie(receptionistLogin);
+
+  async function createAppointment(scheduledAt) {
+    const response = await fetch(`${baseUrl}/api/appointments`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        animalId: animal.id,
+        veterinarianId: vet.id,
+        type: "consultation",
+        scheduledAt,
+        durationMinutes: 30,
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    return (await response.json()).appointment;
+  }
+
+  function transition(id, status, cookie) {
+    return fetch(`${baseUrl}/api/appointments/${id}/status`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie,
+      },
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  const appointment = await createAppointment("2033-03-10T13:00:00.000Z");
+
+  const receptionistResponse = await transition(
+    appointment.id,
+    "in_progress",
+    receptionistCookie,
+  );
+
+  assert.equal(receptionistResponse.status, 403);
+  assert.equal(
+    (await receptionistResponse.json()).error.code,
+    "forbidden_appointment_transition",
+  );
+
+  const otherVetResponse = await transition(
+    appointment.id,
+    "in_progress",
+    otherVetCookie,
+  );
+
+  assert.equal(otherVetResponse.status, 403);
+  assert.equal(
+    (await otherVetResponse.json()).error.code,
+    "forbidden_appointment_transition",
+  );
+
+  const invalidTarget = await transition(
+    appointment.id,
+    "cancelled",
+    vetCookie,
+  );
+
+  assert.equal(invalidTarget.status, 400);
+  assert.equal(
+    (await invalidTarget.json()).error.code,
+    "invalid_status",
+  );
+
+  const invalidTransition = await transition(
+    appointment.id,
+    "completed",
+    vetCookie,
+  );
+
+  assert.equal(invalidTransition.status, 409);
+  assert.equal(
+    (await invalidTransition.json()).error.code,
+    "invalid_status_transition",
+  );
+
+  const startResponse = await transition(
+    appointment.id,
+    "in_progress",
+    vetCookie,
+  );
+  const startBody = await startResponse.json();
+
+  assert.equal(startResponse.status, 200);
+  assert.equal(startBody.appointment.status, "in_progress");
+
+  const detail = await fetch(
+    `${baseUrl}/api/appointments/${appointment.id}`,
+    { headers: { cookie: vetCookie } },
+  );
+
+  assert.equal((await detail.json()).appointment.status, "in_progress");
+
+  const filtered = await fetch(
+    `${baseUrl}/api/appointments?status=in_progress&veterinarianId=${vet.id}`,
+    { headers: { cookie: vetCookie } },
+  );
+  const filteredBody = await filtered.json();
+
+  assert.ok(
+    filteredBody.appointments.some((item) => item.id === appointment.id),
+  );
+
+  const transitionNotifications = getAppointmentNotifications(
+    appointment.id,
+  ).filter(
+    (notification) => notification.event_type === "appointment_updated",
+  );
+
+  assert.ok(transitionNotifications.length > 0);
+  assert.ok(
+    transitionNotifications.every((notification) =>
+      notification.description.includes("Situação: Iniciada."),
+    ),
+  );
+
+  const audit = database.connection
+    .prepare(
+      `SELECT metadata
+       FROM audit_logs
+       WHERE action = 'appointments.status'
+         AND resource = ?
+         AND metadata LIKE '%in_progress%'
+       ORDER BY created_at ASC
+       LIMIT 1`,
+    )
+    .get(appointment.id);
+
+  assert.ok(audit);
+  assert.deepEqual(JSON.parse(audit.metadata), { status: "in_progress" });
+
+  const invalidAfterStart = await transition(
+    appointment.id,
+    "unavailable",
+    vetCookie,
+  );
+
+  assert.equal(invalidAfterStart.status, 409);
+  assert.equal(
+    (await invalidAfterStart.json()).error.code,
+    "invalid_status_transition",
+  );
+
+  const completeResponse = await transition(
+    appointment.id,
+    "completed",
+    vetCookie,
+  );
+
+  assert.equal(completeResponse.status, 200);
+  assert.equal(
+    (await completeResponse.json()).appointment.status,
+    "completed",
+  );
+
+  const invalidAfterComplete = await transition(
+    appointment.id,
+    "in_progress",
+    vetCookie,
+  );
+
+  assert.equal(invalidAfterComplete.status, 409);
+
+  const unavailableAppointment = await createAppointment(
+    "2033-03-10T14:00:00.000Z",
+  );
+  const unavailableResponse = await transition(
+    unavailableAppointment.id,
+    "unavailable",
+    vetCookie,
+  );
+
+  assert.equal(unavailableResponse.status, 200);
+  assert.equal(
+    (await unavailableResponse.json()).appointment.status,
+    "unavailable",
+  );
+
+  const conflictResponse = await fetch(`${baseUrl}/api/appointments`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: adminCookie,
+    },
+    body: JSON.stringify({
+      animalId: animal.id,
+      veterinarianId: vet.id,
+      type: "consultation",
+      scheduledAt: "2033-03-10T14:00:00.000Z",
+      durationMinutes: 30,
+    }),
+  });
+
+  assert.equal(conflictResponse.status, 409);
+  assert.equal(
+    (await conflictResponse.json()).error.code,
+    "appointment_conflict",
+  );
+
+  const adminAppointment = await createAppointment(
+    "2033-03-10T15:00:00.000Z",
+  );
+  const adminResponse = await transition(
+    adminAppointment.id,
+    "in_progress",
+    adminCookie,
+  );
+
+  assert.equal(adminResponse.status, 200);
+  assert.equal(
+    (await adminResponse.json()).appointment.status,
+    "in_progress",
+  );
+
+  const unavailableFilter = await fetch(
+    `${baseUrl}/api/appointments?status=unavailable`,
+    { headers: { cookie: vetCookie } },
+  );
+  const unavailableFilterBody = await unavailableFilter.json();
+
+  assert.ok(
+    unavailableFilterBody.appointments.some(
+      (item) => item.id === unavailableAppointment.id,
+    ),
+  );
+
+  const missingResponse = await transition(
+    "agendamento-inexistente",
+    "in_progress",
+    vetCookie,
+  );
+
+  assert.equal(missingResponse.status, 404);
+  assert.equal(
+    (await missingResponse.json()).error.code,
+    "appointment_not_found",
+  );
 });
 
 test("disponibilidade semanal do veterinário é editável e protegida", async () => {
@@ -2151,6 +2441,14 @@ test("dashboard do veterinário resume o dia, o mês e a semana", async () => {
   createAt(9);
   const cancelled = createAt(10);
   createAt(11);
+  const inProgress = createAt(12);
+  const unavailable = createAt(13);
+  database.updateAppointmentStatus(inProgress.id, "in_progress", {
+    actorId: vet.id,
+  });
+  database.updateAppointmentStatus(unavailable.id, "unavailable", {
+    actorId: vet.id,
+  });
   database.updateAppointment(completed.id, {
     animalId: animal.id,
     veterinarianId: vet.id,
@@ -2180,16 +2478,24 @@ test("dashboard do veterinário resume o dia, o mês e a semana", async () => {
   assert.equal(response.status, 200);
   assert.equal(body.veterinarian.id, vet.id);
   assert.deepEqual(body.metrics, {
-    total: 4,
+    total: 6,
     completed: 1,
-    pending: 2,
+    pending: 3,
+    unavailable: 1,
     cancelled: 1,
   });
-  assert.equal(body.appointments.length, 4);
-  assert.equal(body.upcoming.length, 4);
+  assert.equal(body.appointments.length, 6);
+  assert.equal(body.upcoming.length, 6);
   assert.deepEqual(
     body.upcoming.map((appointment) => appointment.date),
-    ["2030-02-11", "2030-02-11", "2030-02-11", "2030-02-12"],
+    [
+      "2030-02-11",
+      "2030-02-11",
+      "2030-02-11",
+      "2030-02-11",
+      "2030-02-11",
+      "2030-02-12",
+    ],
   );
   assert.ok(
     body.upcoming.every((appointment) => appointment.status !== "cancelled"),
@@ -2199,8 +2505,8 @@ test("dashboard do veterinário resume o dia, o mês e a semana", async () => {
     body.month.days.map((day) => day.date),
     ["2030-02-11", "2030-02-12"],
   );
-  assert.equal(body.month.days[0].count, 3);
-  assert.equal(body.week.total, 4);
+  assert.equal(body.month.days[0].count, 5);
+  assert.equal(body.week.total, 6);
 
   const adminLogin = await loginRequest(TEST_EMAIL, TEST_PASSWORD);
   const adminCookie = sessionCookie(adminLogin);
