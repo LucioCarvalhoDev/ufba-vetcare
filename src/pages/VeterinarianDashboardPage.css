@@ -31,7 +31,7 @@
 
 .doctor-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   margin-bottom: 18px;
   padding: 8px 0;
   border: 1px solid var(--home-border);
@@ -73,6 +73,10 @@
 
 .doctor-metric--pending strong {
   color: #2563eb;
+}
+
+.doctor-metric--unavailable strong {
+  color: #b45309;
 }
 
 .doctor-metric--cancelled strong {
@@ -520,6 +524,16 @@
   box-shadow: 0 0 0 1px var(--home-primary);
 }
 
+.doctor-timeline__dot--in_progress {
+  background: #7c3aed;
+  box-shadow: 0 0 0 1px #7c3aed;
+}
+
+.doctor-timeline__dot--unavailable {
+  background: #d97706;
+  box-shadow: 0 0 0 1px #d97706;
+}
+
 .doctor-timeline__dot--completed {
   background: var(--home-green);
   box-shadow: 0 0 0 1px var(--home-green);
@@ -579,6 +593,19 @@
   font-size: 9px;
 }
 
+.doctor-timeline__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.doctor-timeline__footer .doctor-timeline__tutor {
+  flex: 1;
+  min-width: 0;
+}
+
 .doctor-timeline__tutor {
   overflow: hidden;
   color: var(--home-muted);
@@ -586,6 +613,31 @@
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.doctor-timeline__action {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1px solid #99f6e4;
+  border-radius: 7px;
+  background: #f0fdfa;
+  color: var(--home-primary-dark);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.doctor-timeline__action:hover {
+  border-color: var(--home-primary);
+  background: #ccfbf1;
 }
 
 .doctor-timeline__empty {
@@ -602,6 +654,12 @@
 
   .doctor-timeline__item {
     grid-template-columns: 46px 16px minmax(0, 1fr);
+  }
+
+  .doctor-timeline__footer {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
   }
 
   .doctor-timeline__empty {

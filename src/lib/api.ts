@@ -27,6 +27,7 @@ import type {
   Appointment,
   AppointmentFilters,
   AppointmentInput,
+  AppointmentLifecycleStatus,
   AvailabilitySlot,
   Veterinarian,
   VeterinarianAvailability,
@@ -389,6 +390,21 @@ export async function cancelAppointment(id: string): Promise<Appointment> {
   const response = await request<{ appointment: Appointment }>(
     `/appointments/${encodeURIComponent(id)}/cancel`,
     { method: "POST" },
+  );
+
+  return response.appointment;
+}
+
+export async function updateAppointmentStatus(
+  id: string,
+  status: AppointmentLifecycleStatus,
+): Promise<Appointment> {
+  const response = await request<{ appointment: Appointment }>(
+    `/appointments/${encodeURIComponent(id)}/status`,
+    {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    },
   );
 
   return response.appointment;
