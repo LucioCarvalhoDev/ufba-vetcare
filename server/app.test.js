@@ -12,6 +12,7 @@ import {
   ROLE_DEFINITIONS,
   hasPermission,
 } from "./permissions.js";
+import { verifyPassword } from "./security.js";
 
 const TEST_PASSWORD = "SenhaTeste123!";
 const TEST_EMAIL = "admin@vetcare.com";
@@ -2645,4 +2646,158 @@ test("API de notificações protege dados e ações por usuário autenticado", a
     { headers: { cookie: otherCookie } },
   );
   assert.equal((await otherListAfterOwnerReadAll.json()).unreadCount, 1);
+});
+
+test("reset administrativo de senha valida permissão, método e alvo", async () => {
+  const admin = database.getUserAuthByEmail(TEST_EMAIL);
+  const adminLogin = await loginRequest(TEST_EMAIL, TEST_PASSWORD);
+  const adminCookie = sessionCookie(adminLogin);
+  const target = await database.createUser({
+    name: "Usuário do Reset Inválido",
+    email: "reset.validacao@vetcare.com",
+    password: "SenhaResetValidacao123!",
+    roleSlugs: ["veterinario"],
+  });
+  const targetLogin = await loginRequest(
+    target.email,
+    "SenhaResetValidacao123!",
+  );
+  const targetCookie = sessionCookie(targetLogin);
+  const endpoint = `${baseUrl}/api/users/${target.id}/reset-password`;
+
+  assert.equal(targetLogin.status, 200);
+
+  const anonymousResponse = await fetch(endpoint, { method: "POST" });
+  assert.equal(anonymousResponse.status, 401);
+
+  const forbiddenResponse = await fetch(endpoint, {
+    method: "POST",
+    headers: { cookie: targetCookie },
+  });
+  assert.equal(forbiddenResponse.status, 403);
+
+  const wrongMethodResponse = await fetch(endpoint, {
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(wrongMethodResponse.status, 405);
+
+  const missingResponse = await fetch(
+    `${baseUrl}/api/users/00000000-0000-4000-8000-000000000000/reset-password`,
+    { method: "POST", headers: { cookie: adminCookie } },
+  );
+  assert.equal(missingResponse.status, 404);
+
+  const selfResponse = await fetch(
+    `${baseUrl}/api/users/${admin.id}/reset-password`,
+    { method: "POST", headers: { cookie: adminCookie } },
+  );
+  const selfBody = await selfResponse.json();
+
+  assert.equal(selfResponse.status, 409);
+  assert.equal(selfBody.error.code, "cannot_reset_own_password");
+
+  const crossOriginResponse = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      cookie: adminCookie,
+      Origin: "https://evil.example",
+    },
+  });
+  assert.equal(crossOriginResponse.status, 403);
+});
+
+test("reset administrativo gera senha temporária, revoga sessões e audita", async () => {
+  const admin = database.getUserAuthByEmail(TEST_EMAIL);
+  const adminLogin = await loginRequest(TEST_EMAIL, TEST_PASSWORD);
+  const adminCookie = sessionCookie(adminLogin);
+  const target = await database.createUser({
+    name: "Usuário do Reset Administrativo",
+    email: "reset.administrativo@vetcare.com",
+    password: "SenhaAntigaReset123!",
+    roleSlugs: ["veterinario"],
+  });
+  const targetLogin = await loginRequest(
+    target.email,
+    "SenhaAntigaReset123!",
+  );
+  const targetCookie = sessionCookie(targetLogin);
+  const endpoint = `${baseUrl}/api/users/${target.id}/reset-password`;
+
+  assert.equal(targetLogin.status, 200);
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { cookie: adminCookie },
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.user.id, target.id);
+  assert.equal(body.user.email, target.email);
+  assert.equal("passwordHash" in body.user, false);
+  assert.equal(typeof body.password, "string");
+  assert.match(body.password, /^[A-Za-z0-9]{12}$/);
+  assert.notEqual(body.password, "SenhaAntigaReset123!");
+
+  const stored = database.getUserAuthByEmail(target.email);
+  assert.ok(stored);
+  assert.match(stored.passwordHash, /^scrypt\$/);
+  assert.notEqual(stored.passwordHash, body.password);
+  assert.equal(await verifyPassword(body.password, stored.passwordHash), true);
+  assert.equal(
+    await verifyPassword("SenhaAntigaReset123!", stored.passwordHash),
+    false,
+  );
+
+  const oldSessionResponse = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { cookie: targetCookie },
+  });
+  assert.equal(oldSessionResponse.status, 401);
+
+  const adminSessionResponse = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(adminSessionResponse.status, 200);
+
+  const oldPasswordLogin = await loginRequest(
+    target.email,
+    "SenhaAntigaReset123!",
+  );
+  assert.equal(oldPasswordLogin.status, 401);
+
+  const newPasswordLogin = await loginRequest(target.email, body.password);
+  assert.equal(newPasswordLogin.status, 200);
+
+  const audit = database.connection
+    .prepare(
+      `SELECT actor_email, action, resource, result
+       FROM audit_logs
+       WHERE action = 'users.password_reset' AND resource = ?
+       ORDER BY created_at DESC, rowid DESC
+       LIMIT 1`,
+    )
+    .get(target.id);
+
+  assert.equal(audit?.actor_email, admin.email);
+  assert.equal(audit?.action, "users.password_reset");
+  assert.equal(audit?.resource, target.id);
+  assert.equal(audit?.result, "success");
+
+  const secondResponse = await fetch(endpoint, {
+    method: "POST",
+    headers: { cookie: adminCookie },
+  });
+  const secondBody = await secondResponse.json();
+
+  assert.equal(secondResponse.status, 200);
+  assert.notEqual(secondBody.password, body.password);
+
+  const firstPasswordLogin = await loginRequest(target.email, body.password);
+  assert.equal(firstPasswordLogin.status, 401);
+
+  const secondPasswordLogin = await loginRequest(
+    target.email,
+    secondBody.password,
+  );
+  assert.equal(secondPasswordLogin.status, 200);
 });

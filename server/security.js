@@ -1,6 +1,7 @@
 import {
   createHash,
   randomBytes,
+  randomInt,
   scrypt as scryptCallback,
   timingSafeEqual,
 } from "node:crypto";
@@ -13,6 +14,10 @@ const SCRYPT_R = 8;
 const SCRYPT_P = 1;
 const SCRYPT_KEY_LENGTH = 64;
 const SCRYPT_MAX_MEMORY = 64 * 1024 * 1024;
+
+const TEMPORARY_PASSWORD_LENGTH = 12;
+const TEMPORARY_PASSWORD_ALPHABET =
+  "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
 
 export const SESSION_COOKIE_NAME = "vetcare_session";
 
@@ -38,6 +43,25 @@ export function assertPasswordStrength(password) {
   if (password.length > 128) {
     throw new Error("A senha deve ter no máximo 128 caracteres.");
   }
+}
+
+/**
+ * Gera uma senha temporária aleatória para o reset administrativo.
+ * O alfabeto evita caracteres ambíguos (I, O, l, i, o, 0, 1).
+ *
+ * @returns {string}
+ */
+export function generateTemporaryPassword() {
+  let password = "";
+
+  for (let index = 0; index < TEMPORARY_PASSWORD_LENGTH; index += 1) {
+    password +=
+      TEMPORARY_PASSWORD_ALPHABET[
+        randomInt(TEMPORARY_PASSWORD_ALPHABET.length)
+      ];
+  }
+
+  return password;
 }
 
 /**
