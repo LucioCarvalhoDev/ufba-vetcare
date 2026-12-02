@@ -7,6 +7,7 @@ import type {
 import type {
   CreateUserInput,
   ManagedUser,
+  ResetUserPasswordResult,
   UpdateUserInput,
   UserFilters,
 } from "../types/users";
@@ -197,6 +198,15 @@ export async function updateManagedUser(
   );
 
   return response.user;
+}
+
+export async function resetManagedUserPassword(
+  id: string,
+): Promise<ResetUserPasswordResult> {
+  return request<ResetUserPasswordResult>(
+    `/users/${encodeURIComponent(id)}/reset-password`,
+    { method: "POST" },
+  );
 }
 
 type RegistryQuery = {

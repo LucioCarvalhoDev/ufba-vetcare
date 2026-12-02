@@ -32,3 +32,8 @@ export type UpdateUserInput = {
   roleSlugs: string[];
   isActive: boolean;
 };
+
+export type ResetUserPasswordResult = {
+  user: ManagedUser;
+  password: string;
+};
