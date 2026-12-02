@@ -60,8 +60,5 @@ export function loadConfig() {
     adminPassword: process.env.ADMIN_PASSWORD ?? "",
     resetAdminPassword: process.argv.includes("--reset-password"),
     seedOnly: process.argv.includes("--seed"),
-    publicBaseUrl: process.env.PUBLIC_BASE_URL ?? "",
-    resendApiKey: process.env.RESEND_API_KEY ?? "",
-    emailFrom: process.env.EMAIL_FROM ?? "",
   };
 }
