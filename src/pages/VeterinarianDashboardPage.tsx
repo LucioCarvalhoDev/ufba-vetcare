@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetchVeterinarianDashboard } from "../lib/api";
 import { APPOINTMENT_STATUS_LABELS } from "../lib/appointment-labels";
-import { formatTime } from "../lib/format";
+import { formatDate, formatTime } from "../lib/format";
 import { Link } from "../lib/navigation";
 import type { AuthUser } from "../types/auth";
 import type { VeterinarianDashboard } from "../types/dashboard";
@@ -269,9 +269,18 @@ export default function VeterinarianDashboardPage({
                               {APPOINTMENT_STATUS_LABELS[appointment.status]}
                             </span>
                           </div>
-                          <span className="doctor-timeline__tutor">
-                            Tutor: {appointment.tutorName}
-                          </span>
+                          <div className="doctor-timeline__footer">
+                            <span className="doctor-timeline__tutor">
+                              Tutor: {appointment.tutorName}
+                            </span>
+                            <Link
+                              className="doctor-timeline__action"
+                              to={`/agenda/${appointment.id}`}
+                              aria-label={`Abrir consulta de ${appointment.animalName} em ${formatDate(appointment.scheduledAt)} às ${formatTime(appointment.scheduledAt)}`}
+                            >
+                              Abrir consulta
+                            </Link>
+                          </div>
                         </div>
                       </article>
                     ))}

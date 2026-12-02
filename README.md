@@ -25,9 +25,9 @@ O repositório reúne:
 
 ### Estado atual
 
-- **21 testes automatizados** passando.
+- **47 testes automatizados** passando.
 - `npm run typecheck` e `npm run build` passando.
-- Banco SQLite com **4 migrations versionadas**.
+- Banco SQLite com **9 migrations versionadas**.
 - **5 requisitos completos**, 3 parciais e 9 pendentes dos 17 requisitos funcionais.
 - Cobertura completa de aproximadamente **30%** dos requisitos, com os principais fluxos de cadastro, autenticação e agenda implementados.
 
@@ -76,6 +76,15 @@ O repositório reúne:
   - horário padrão de 07:00 a 17:30, com switch para o dia completo.
 - Seleção auxiliar de profissional com busca textual e filtro por disponibilidade e conflitos.
 
+### Ciclo de vida da consulta
+
+- Estados **Agendada**, **Iniciada**, **Indisponível**, **Concluída** e **Cancelada**.
+- Tela da Consulta (`/agenda/:id`) com os dados definidos pela recepção e as ações do ciclo de vida.
+- **Iniciar** e **Marcar indisponível** a partir de uma consulta agendada.
+- **Concluir** a partir de uma consulta iniciada.
+- Somente o veterinário responsável (ou um administrador) altera o ciclo; a recepção continua responsável pelo cancelamento.
+- Consulta indisponível continua bloqueando o horário na agenda e em novos agendamentos.
+
 ### Disponibilidade profissional
 
 - Grade semanal de 30 minutos.
@@ -86,8 +95,9 @@ O repositório reúne:
 ### Minha Agenda do veterinário
 
 - Página inicial exclusiva para veterinários.
-- Métricas do dia: consultas, concluídas, pendentes e canceladas.
+- Métricas do dia: consultas, concluídas, pendentes, indisponíveis e canceladas.
 - Próximas consultas em linha do tempo, com hoje e amanhã.
+- Botão **Abrir consulta** em cada item, levando à tela da Consulta.
 - Calendário mensal navegável com dias que possuem consultas.
 - Resumo semanal em gráfico de barras.
 
@@ -157,7 +167,7 @@ server/
 ├── dashboard.js      # Dashboard do veterinário
 ├── records.js        # API de tutores e animais
 ├── db/
-│   ├── migrations/   # 001 a 004
+│   ├── migrations/   # 001 a 009
 │   ├── repositories/ # Usuários, agenda, disponibilidade, dashboard etc.
 │   ├── connection.js
 │   ├── migrations.js
@@ -214,6 +224,7 @@ POST   /api/appointments
 GET    /api/appointments/:id
 PUT    /api/appointments/:id
 POST   /api/appointments/:id/cancel
+POST   /api/appointments/:id/status
 
 GET    /api/veterinarians
 GET    /api/veterinarians/:id/availability
