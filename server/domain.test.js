@@ -411,6 +411,146 @@ test("cadastra animais vinculados, atualiza e respeita integridade", () => {
   );
 });
 
+test("ciclo de vida da consulta valida transições, permissão e notificação", async () => {
+  const veterinarian = await database.createUser({
+    name: "Veterinária do Ciclo de Vida",
+    email: "vet.ciclo@vetcare.com",
+    password: "SenhaCiclo123!",
+    roleSlugs: ["veterinario"],
+  });
+  const otherVeterinarian = await database.createUser({
+    name: "Veterinário de Outro Ciclo",
+    email: "vet.outro.ciclo@vetcare.com",
+    password: "SenhaOutroCiclo123!",
+    roleSlugs: ["veterinario"],
+  });
+  const tutor = database.createTutor({ name: "Tutor do Ciclo de Vida" });
+  const animal = database.createAnimal({
+    tutorId: tutor.id,
+    name: "Pet do Ciclo de Vida",
+    species: "Gato",
+  });
+  const createAppointment = (hour) =>
+    database.createAppointment({
+      animalId: animal.id,
+      veterinarianId: veterinarian.id,
+      type: "consultation",
+      scheduledAt: new Date(2032, 4, 10, hour, 0).toISOString(),
+      durationMinutes: 30,
+    });
+  const appointment = createAppointment(8);
+
+  assert.throws(
+    () =>
+      database.updateAppointmentStatus(appointment.id, "in_progress", {
+        actorId: otherVeterinarian.id,
+      }),
+    (error) => error.code === "FORBIDDEN_APPOINTMENT_TRANSITION",
+  );
+  assert.throws(
+    () =>
+      database.updateAppointmentStatus(appointment.id, "completed", {
+        actorId: veterinarian.id,
+      }),
+    (error) => error.code === "INVALID_STATUS_TRANSITION",
+  );
+  assert.throws(
+    () =>
+      database.updateAppointmentStatus(appointment.id, "cancelled", {
+        actorId: veterinarian.id,
+      }),
+    (error) => error.code === "INVALID_STATUS",
+  );
+
+  const started = database.updateAppointmentStatus(
+    appointment.id,
+    "in_progress",
+    { actorId: veterinarian.id },
+  );
+
+  assert.equal(started.status, "in_progress");
+
+  const notifications = database.connection
+    .prepare(
+      `SELECT event_type, description
+       FROM notifications
+       WHERE appointment_id = ?
+       ORDER BY created_at ASC, id ASC`,
+    )
+    .all(appointment.id);
+
+  assert.ok(
+    notifications.some(
+      (notification) => notification.event_type === "appointment_updated",
+    ),
+  );
+  assert.ok(
+    notifications.some((notification) =>
+      notification.description.includes("Situação: Iniciada."),
+    ),
+  );
+
+  const sameStatus = database.updateAppointmentStatus(
+    appointment.id,
+    "in_progress",
+    { actorId: veterinarian.id },
+  );
+
+  assert.equal(sameStatus.status, "in_progress");
+  assert.equal(
+    database.connection
+      .prepare(
+        "SELECT COUNT(*) AS total FROM notifications WHERE appointment_id = ?",
+      )
+      .get(appointment.id).total,
+    notifications.length,
+  );
+
+  const completed = database.updateAppointmentStatus(
+    appointment.id,
+    "completed",
+    { actorId: veterinarian.id },
+  );
+
+  assert.equal(completed.status, "completed");
+  assert.throws(
+    () =>
+      database.updateAppointmentStatus(appointment.id, "in_progress", {
+        actorId: veterinarian.id,
+      }),
+    (error) => error.code === "INVALID_STATUS_TRANSITION",
+  );
+
+  const unavailableAppointment = createAppointment(9);
+  const unavailable = database.updateAppointmentStatus(
+    unavailableAppointment.id,
+    "unavailable",
+    { actorId: veterinarian.id },
+  );
+
+  assert.equal(unavailable.status, "unavailable");
+  assert.throws(
+    () =>
+      database.createAppointment({
+        animalId: animal.id,
+        veterinarianId: veterinarian.id,
+        type: "consultation",
+        scheduledAt: unavailableAppointment.scheduledAt,
+        durationMinutes: 30,
+      }),
+    (error) => error.code === "APPOINTMENT_CONFLICT",
+  );
+
+  const adminAppointment = createAppointment(10);
+  const adminStarted = database.updateAppointmentStatus(
+    adminAppointment.id,
+    "in_progress",
+    { actorId: "admin-sem-vinculo", isAdmin: true },
+  );
+
+  assert.equal(adminStarted.status, "in_progress");
+});
+
 test("dashboard da clínica resume indicadores, consultas e espécies", async () => {
   const now = new Date();
   const monthDate = new Date(now.getFullYear(), now.getMonth() + 2, 1);

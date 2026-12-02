@@ -8,7 +8,32 @@ import {
 import { withTransaction } from "../transactions.js";
 
 const TYPES = new Set(["consultation", "surgery", "vaccination"]);
-const STATUSES = new Set(["scheduled", "completed", "cancelled"]);
+const STATUSES = new Set([
+  "scheduled",
+  "in_progress",
+  "unavailable",
+  "completed",
+  "cancelled",
+]);
+const LIFECYCLE_STATUSES = new Set([
+  "in_progress",
+  "unavailable",
+  "completed",
+]);
+const STATUS_TRANSITIONS = new Map([
+  ["scheduled", new Set(["in_progress", "unavailable"])],
+  ["in_progress", new Set(["completed"])],
+  ["unavailable", new Set()],
+  ["completed", new Set()],
+  ["cancelled", new Set()],
+]);
+const STATUS_LABELS = {
+  scheduled: "Agendada",
+  in_progress: "Iniciada",
+  unavailable: "Indisponível",
+  completed: "Concluída",
+  cancelled: "Cancelada",
+};
 
 function mapAppointmentRow(row) {
   return {
@@ -53,7 +78,7 @@ function normalizeSchedule(scheduledAt, durationMinutes) {
   };
 }
 
-function notificationContent(eventType, appointment) {
+function notificationContent(eventType, appointment, statusLabel = "") {
   const eventTitles = {
     appointment_created: "Novo agendamento",
     appointment_updated: "Agendamento alterado",
@@ -70,7 +95,8 @@ function notificationContent(eventType, appointment) {
     description:
       `${appointmentTypes[appointment.type]} para ${appointment.animal_name} ` +
       `com ${appointment.veterinarian_name}, tutor ${appointment.tutor_name}, ` +
-      `em ${appointment.scheduled_at}.`,
+      `em ${appointment.scheduled_at}.` +
+      (statusLabel ? ` Situação: ${statusLabel}.` : ""),
   };
 }
 
@@ -177,8 +203,17 @@ export function createAppointmentsRepository(connection) {
     }
   }
 
-  function notifyAppointment(eventType, appointment, createdAt) {
-    const content = notificationContent(eventType, appointment);
+  function notifyAppointment(
+    eventType,
+    appointment,
+    createdAt,
+    statusLabel = "",
+  ) {
+    const content = notificationContent(
+      eventType,
+      appointment,
+      statusLabel,
+    );
 
     for (const recipient of selectNotificationRecipients.all(
       "notifications.manage",
@@ -410,6 +445,100 @@ export function createAppointmentsRepository(connection) {
             timestamp,
           );
         }
+      });
+
+      return getAppointmentById(id);
+    },
+
+    updateAppointmentStatus(
+      id,
+      status,
+      { actorId = null, isAdmin = false } = {},
+    ) {
+      const normalizedStatus =
+        typeof status === "string" ? status.trim() : "";
+
+      if (!LIFECYCLE_STATUSES.has(normalizedStatus)) {
+        throw domainError(
+          "INVALID_STATUS",
+          "Situação inválida para o ciclo de vida da consulta.",
+        );
+      }
+
+      const existing = selectAppointmentById.get(id);
+
+      if (!existing) {
+        throw domainError(
+          "APPOINTMENT_NOT_FOUND",
+          "Agendamento não encontrado.",
+        );
+      }
+
+      if (!isAdmin && existing.veterinarian_id !== actorId) {
+        throw domainError(
+          "FORBIDDEN_APPOINTMENT_TRANSITION",
+          "Somente o veterinário responsável pode alterar a situação desta consulta.",
+        );
+      }
+
+      if (existing.status === normalizedStatus) {
+        return getAppointmentById(id);
+      }
+
+      const allowed = STATUS_TRANSITIONS.get(existing.status) ?? new Set();
+
+      if (!allowed.has(normalizedStatus)) {
+        throw domainError(
+          "INVALID_STATUS_TRANSITION",
+          `Não é possível alterar a situação de "${STATUS_LABELS[existing.status]}" para "${STATUS_LABELS[normalizedStatus]}".`,
+        );
+      }
+
+      const timestamp = nowIso();
+
+      withTransaction(connection, () => {
+        const current = selectAppointmentById.get(id);
+
+        if (!current) {
+          throw domainError(
+            "APPOINTMENT_NOT_FOUND",
+            "Agendamento não encontrado.",
+          );
+        }
+
+        if (!isAdmin && current.veterinarian_id !== actorId) {
+          throw domainError(
+            "FORBIDDEN_APPOINTMENT_TRANSITION",
+            "Somente o veterinário responsável pode alterar a situação desta consulta.",
+          );
+        }
+
+        if (current.status === normalizedStatus) {
+          return;
+        }
+
+        const currentAllowed =
+          STATUS_TRANSITIONS.get(current.status) ?? new Set();
+
+        if (!currentAllowed.has(normalizedStatus)) {
+          throw domainError(
+            "INVALID_STATUS_TRANSITION",
+            `Não é possível alterar a situação de "${STATUS_LABELS[current.status]}" para "${STATUS_LABELS[normalizedStatus]}".`,
+          );
+        }
+
+        connection
+          .prepare(
+            "UPDATE appointments SET status = ?, updated_at = ? WHERE id = ?",
+          )
+          .run(normalizedStatus, timestamp, id);
+
+        notifyAppointment(
+          "appointment_updated",
+          selectAppointmentById.get(id),
+          timestamp,
+          STATUS_LABELS[normalizedStatus],
+        );
       });
 
       return getAppointmentById(id);
