@@ -25,10 +25,10 @@ O repositório reúne:
 
 ### Estado atual
 
-- **21 testes automatizados** passando.
+- **43 testes automatizados** passando.
 - `npm run typecheck` e `npm run build` passando.
-- Banco SQLite com **4 migrations versionadas**.
-- **5 requisitos completos**, 3 parciais e 9 pendentes dos 17 requisitos funcionais.
+- Banco SQLite com **9 migrations versionadas**.
+- **5 requisitos completos**, 4 parciais e 8 pendentes dos 17 requisitos funcionais.
 - Cobertura completa de aproximadamente **30%** dos requisitos, com os principais fluxos de cadastro, autenticação e agenda implementados.
 
 ---
@@ -39,6 +39,7 @@ O repositório reúne:
 
 - Login com sessão persistida em cookie `HttpOnly`.
 - Logout e restauração de sessão.
+- Recuperação de senha pelo administrador, com senha temporária exibida uma única vez e sessões do usuário revogadas.
 - RBAC com papéis **Administrador**, **Recepcionista** e **Veterinário**.
 - Permissões granulares por módulo e ação.
 - Auditoria de login, alterações e exclusões no backend.
@@ -49,6 +50,7 @@ O repositório reúne:
 - Listagem, criação e edição de usuários.
 - Associação de múltiplos papéis.
 - Ativação e desativação.
+- Reset de senha pelo administrador, com senha temporária exibida uma única vez.
 - Filtros por nome, e-mail, papel e situação.
 
 ### Tutores e animais
@@ -98,7 +100,7 @@ O repositório reúne:
 |---|---|---|
 | 01 — Manter usuário | 🟡 Parcial | Criar, listar e editar; falta exclusão de usuário. |
 | 02 — Autenticar usuário | ✅ Completo | Login, sessão, logout e RBAC. |
-| 03 — Recuperar senha | ⬜ Pendente | — |
+| 03 — Recuperar senha | 🟡 Parcial | Reset pelo administrador, com senha temporária exibida uma vez; falta solicitação pelo próprio usuário. |
 | 04 — Manter tutor | ✅ Completo | CRUD completo, com exclusão protegida. |
 | 05 — Manter animal | ✅ Completo | CRUD completo, com exclusão protegida. |
 | 06 — Manter veterinário | 🟡 Parcial | Vets via usuário + disponibilidade; falta perfil com CRMV/especialidade. |
@@ -114,7 +116,7 @@ O repositório reúne:
 | 16 — Notificar tutor | ⬜ Pendente | — |
 | 17 — Gerar relatórios gerenciais | ⬜ Pendente | — |
 
-**Resumo:** 5 completos, 3 parciais e 9 pendentes. A meta inicial de aproximadamente 30% dos requisitos foi atingida.
+**Resumo:** 5 completos, 4 parciais e 8 pendentes. A meta inicial de aproximadamente 30% dos requisitos foi atingida.
 
 ---
 
@@ -156,14 +158,15 @@ server/
 ├── dashboard.js      # Dashboard do veterinário
 ├── records.js        # API de tutores e animais
 ├── db/
-│   ├── migrations/   # 001 a 004
+│   ├── migrations/   # 001 a 009
 │   ├── repositories/ # Usuários, agenda, disponibilidade, dashboard etc.
 │   ├── connection.js
 │   ├── migrations.js
 │   ├── seed.js
 │   └── index.js
 ├── app.test.js
-└── domain.test.js
+├── domain.test.js
+└── security.test.js
 ```
 
 ### Modelo de dados atual
@@ -191,6 +194,7 @@ GET    /api/users
 POST   /api/users
 GET    /api/users/:id
 PUT    /api/users/:id
+POST   /api/users/:id/reset-password
 GET    /api/roles
 
 GET    /api/tutors
@@ -268,7 +272,7 @@ npm run typecheck
 npm run build
 ```
 
-A suíte cobre autenticação, RBAC, usuários, tutores, animais, agendamentos, conflitos, cancelamento, disponibilidade, agenda semanal e dashboard do veterinário.
+A suíte cobre autenticação, RBAC, usuários, reset administrativo de senha, tutores, animais, agendamentos, conflitos, cancelamento, disponibilidade, agenda semanal e dashboard do veterinário.
 
 ---
 
@@ -289,7 +293,7 @@ A suíte cobre autenticação, RBAC, usuários, tutores, animais, agendamentos, 
 4. Implementar atendimento e prontuário clínico.
 5. Registrar vacinação e prescrições.
 6. Registrar pagamentos, dashboard financeiro e relatórios.
-7. Recuperar senha e notificar tutores.
+7. Implementar autoatendimento de recuperação de senha e notificar tutores.
 8. Adicionar CI, backup automatizado e E2E integrado à suíte.
 
 ---
