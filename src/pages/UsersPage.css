@@ -56,6 +56,12 @@
   line-height: 1;
 }
 
+.users-flash--error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
 .users-filters {
   display: grid;
   grid-template-columns: minmax(240px, 1.8fr) minmax(140px, 1fr) minmax(130px, 1fr) auto;
@@ -1064,4 +1070,174 @@
   height: 16px;
   margin: 0;
   accent-color: var(--home-primary);
+}
+
+.user-reset-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.user-reset-button:hover {
+  border-color: #fcd34d;
+  background: #fef3c7;
+}
+
+.user-reset-button:disabled {
+  cursor: progress;
+  opacity: 0.65;
+}
+
+.user-reset-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 640px) {
+  .user-reset-button {
+    padding: 7px;
+  }
+
+  .user-reset-button span {
+    display: none;
+  }
+}
+
+.password-reset-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  padding: 0;
+  border: 1px solid var(--home-border);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--home-text);
+  box-shadow: 0 24px 48px rgb(15 23 42 / 22%);
+}
+
+.password-reset-dialog::backdrop {
+  background: rgb(15 23 42 / 48%);
+}
+
+.password-reset-dialog__body {
+  padding: 24px;
+}
+
+.password-reset-dialog__header h2 {
+  margin: 0;
+  color: var(--home-text);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.password-reset-dialog__header p {
+  margin: 8px 0 0;
+  color: var(--home-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.password-reset-dialog__eyebrow {
+  margin: 0 0 4px;
+  color: var(--home-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.password-reset-dialog__field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 20px;
+}
+
+.password-reset-dialog__field label {
+  color: var(--home-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.password-reset-dialog__value-row {
+  display: flex;
+  gap: 8px;
+}
+
+.password-reset-dialog__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--home-border);
+  border-radius: 9px;
+  background: var(--home-surface);
+  color: var(--home-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.password-reset-dialog__copy {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.password-reset-dialog__feedback {
+  min-height: 17px;
+  margin: 0;
+  color: var(--home-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.password-reset-dialog__warning {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #fde68a;
+  border-radius: 9px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.password-reset-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--home-border);
+}
+
+@media (max-width: 520px) {
+  .password-reset-dialog__body {
+    padding: 20px;
+  }
+
+  .password-reset-dialog__value-row {
+    flex-direction: column;
+  }
+
+  .password-reset-dialog__copy {
+    width: 100%;
+  }
 }

@@ -44,3 +44,23 @@ export function TrashIcon() {
     </svg>
   );
 }
+
+export function KeyIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+      <circle
+        cx="7"
+        cy="7"
+        r="3.4"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="m9.5 9.5 6.1 6.1m-2.3-2.3 1.4-1.4m-3.7.1 1.3-1.3"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

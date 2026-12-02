@@ -654,7 +654,7 @@ test("migrations são versionadas e idempotentes", async () => {
     .prepare("PRAGMA user_version")
     .get().user_version;
 
-  assert.ok(firstVersion >= 9);
+  assert.ok(firstVersion >= 11);
   const migrationSql = readFileSync(
     new URL("./db/migrations/005_notifications.sql", import.meta.url),
     "utf8",
@@ -672,8 +672,8 @@ test("migrations são versionadas e idempotentes", async () => {
   second.close();
 });
 
-test("migration 009 preserva agendamentos e vínculos ao ampliar os estados", () => {
-  const filename = join(tempDir, "migration-009.db");
+test("migrations de ciclo de vida preservam agendamentos e vínculos", () => {
+  const filename = join(tempDir, "migration-lifecycle.db");
   const legacy = new DatabaseSync(filename);
   legacy.exec("PRAGMA foreign_keys = ON;");
 
@@ -762,7 +762,17 @@ test("migration 009 preserva agendamentos e vínculos ao ampliar os estados", ()
   try {
     assert.equal(
       upgraded.prepare("PRAGMA user_version").get().user_version,
-      9,
+      11,
+    );
+    assert.equal(
+      upgraded
+        .prepare(
+          `SELECT COUNT(*) AS total
+           FROM sqlite_master
+           WHERE type = 'table' AND name = 'password_reset_tokens'`,
+        )
+        .get().total,
+      0,
     );
     assert.equal(
       upgraded.prepare("PRAGMA foreign_keys").get().foreign_keys,

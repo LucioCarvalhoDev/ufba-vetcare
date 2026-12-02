@@ -74,6 +74,12 @@ export function createUsersRepository(connection) {
      INNER JOIN roles r ON r.id = ur.role_id
      WHERE u.is_active = 1 AND r.slug = 'administrador'`,
   );
+  const updateUserPassword = connection.prepare(
+    "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+  );
+  const deleteUserSessions = connection.prepare(
+    "DELETE FROM sessions WHERE user_id = ?",
+  );
 
   function getUserAuthById(id) {
     const row = selectUserById.get(id);
@@ -325,6 +331,30 @@ export function createUsersRepository(connection) {
           insertUserRole.run(id, roleId);
         }
 
+        connection.exec("COMMIT;");
+      } catch (error) {
+        connection.exec("ROLLBACK;");
+        throw error;
+      }
+
+      return getUserAuthById(id);
+    },
+
+    async resetUserPassword(id, password) {
+      const existing = selectUserById.get(id);
+
+      if (!existing) {
+        throw domainError("USER_NOT_FOUND", "Usuário não encontrado.");
+      }
+
+      const passwordHash = await hashPassword(password);
+      const timestamp = nowIso();
+
+      connection.exec("BEGIN IMMEDIATE;");
+
+      try {
+        updateUserPassword.run(passwordHash, timestamp, id);
+        deleteUserSessions.run(id);
         connection.exec("COMMIT;");
       } catch (error) {
         connection.exec("ROLLBACK;");

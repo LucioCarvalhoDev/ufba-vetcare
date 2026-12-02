@@ -1,11 +1,20 @@
 import { useEffect, useState } from "react";
-import { fetchRoles, fetchUsers } from "../lib/api";
-import { PencilIcon, SearchIcon } from "../components/icons";
+import {
+  fetchRoles,
+  fetchUsers,
+  resetManagedUserPassword,
+} from "../lib/api";
+import { KeyIcon, PencilIcon, SearchIcon } from "../components/icons";
+import PasswordResetDialog from "../components/PasswordResetDialog";
 import { getInitials, formatDate } from "../lib/format";
 import { Link } from "../lib/navigation";
 import { useFlashMessage } from "../lib/useFlashMessage";
 import type { AuthUser, Role } from "../types/auth";
-import type { ManagedUser, UserStatusFilter } from "../types/users";
+import type {
+  ManagedUser,
+  ResetUserPasswordResult,
+  UserStatusFilter,
+} from "../types/users";
 import "./UsersPage.css";
 
 type UsersListPageProps = {
@@ -27,6 +36,10 @@ export default function UsersListPage({ user }: UsersListPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [flash, setFlash] = useFlashMessage();
+  const [resettingUserId, setResettingUserId] = useState<string | null>(null);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetResult, setResetResult] =
+    useState<ResetUserPasswordResult | null>(null);
 
   const hasFilters =
     search.trim().length > 0 || role.length > 0 || status.length > 0;
@@ -114,6 +127,36 @@ export default function UsersListPage({ user }: UsersListPageProps) {
     setStatus("");
   }
 
+  async function handleResetPassword(target: ManagedUser) {
+    if (resettingUserId) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Resetar a senha de ${target.name}? A senha atual deixará de funcionar e todas as sessões abertas serão encerradas.`,
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setResettingUserId(target.id);
+    setResetError(null);
+
+    try {
+      const result = await resetManagedUserPassword(target.id);
+      setResetResult(result);
+    } catch (resetFailure) {
+      setResetError(
+        resetFailure instanceof Error
+          ? resetFailure.message
+          : "Não foi possível resetar a senha.",
+      );
+    } finally {
+      setResettingUserId(null);
+    }
+  }
+
   if (!canRead) {
     return (
       <div className="users-page">
@@ -156,6 +199,20 @@ export default function UsersListPage({ user }: UsersListPageProps) {
             type="button"
             aria-label="Fechar mensagem"
             onClick={() => setFlash(null)}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+
+      {resetError ? (
+        <div className="users-flash users-flash--error" role="alert">
+          <span>{resetError}</span>
+          <button
+            className="users-flash__close"
+            type="button"
+            aria-label="Fechar mensagem"
+            onClick={() => setResetError(null)}
           >
             ×
           </button>
@@ -315,14 +372,34 @@ export default function UsersListPage({ user }: UsersListPageProps) {
                     <td>{formatDate(managedUser.createdAt)}</td>
                     {canWrite ? (
                       <td className="users-table__actions">
-                        <Link
-                          className="user-edit-button"
-                          to={`/usuarios/${managedUser.id}/editar`}
-                          aria-label={`Editar ${managedUser.name}`}
-                        >
-                          <PencilIcon />
-                          <span>Editar</span>
-                        </Link>
+                        <div className="user-row-actions">
+                          <Link
+                            className="user-edit-button"
+                            to={`/usuarios/${managedUser.id}/editar`}
+                            aria-label={`Editar ${managedUser.name}`}
+                          >
+                            <PencilIcon />
+                            <span>Editar</span>
+                          </Link>
+                          {managedUser.id !== user.id ? (
+                            <button
+                              className="user-reset-button"
+                              type="button"
+                              onClick={() =>
+                                handleResetPassword(managedUser)
+                              }
+                              disabled={resettingUserId !== null}
+                              aria-label={`Resetar senha de ${managedUser.name}`}
+                            >
+                              <KeyIcon />
+                              <span>
+                                {resettingUserId === managedUser.id
+                                  ? "Resetando..."
+                                  : "Resetar senha"}
+                              </span>
+                            </button>
+                          ) : null}
+                        </div>
                       </td>
                     ) : null}
                   </tr>
@@ -340,6 +417,14 @@ export default function UsersListPage({ user }: UsersListPageProps) {
           </span>
           <span>Novo usuário</span>
         </Link>
+      ) : null}
+
+      {resetResult ? (
+        <PasswordResetDialog
+          user={resetResult.user}
+          password={resetResult.password}
+          onClose={() => setResetResult(null)}
+        />
       ) : null}
     </div>
   );

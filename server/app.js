@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import {
   clearSessionCookie,
   createSessionToken,
+  generateTemporaryPassword,
   hashPassword,
   hashToken,
   parseCookies,
@@ -19,7 +20,6 @@ import { createScheduleRouter } from "./schedule.js";
 import { createDashboardRouter } from "./dashboard.js";
 import { createNotificationsRouter } from "./notifications.js";
 import { createAnnouncementsBusiness } from "./announcements.js";
-import { createPasswordResetsRouter } from "./password-resets.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -442,8 +442,6 @@ function serveStatic(pathname, staticDir, req, res) {
  *   sessionTtlHours?: number,
  *   cookieSecure?: boolean,
  *   staticDir?: string,
- *   sendPasswordResetEmail?: (message: { email: string, name: string, resetUrl: string }) => Promise<void>,
- *   publicBaseUrl?: string,
  * }} options
  */
 export function createVetCareServer({
@@ -451,8 +449,6 @@ export function createVetCareServer({
   sessionTtlHours = 8,
   cookieSecure = false,
   staticDir = resolve(process.cwd(), "dist"),
-  sendPasswordResetEmail,
-  publicBaseUrl,
 }) {
   const announcementsBusiness = createAnnouncementsBusiness({ database });
   const sessionTtlMs = sessionTtlHours * 60 * 60 * 1000;
@@ -1031,6 +1027,43 @@ export function createVetCareServer({
     sendJson(res, 200, { user: managedUser(user) });
   }
 
+  async function handleResetUserPassword(req, res, userId) {
+    if (!isSameOriginRequest(req)) {
+      throw new HttpError(403, "forbidden_origin", "Origem não autorizada.");
+    }
+
+    const authUser = requirePermission(req, res, "users.write");
+
+    if (authUser.id === userId) {
+      throw new HttpError(
+        409,
+        "cannot_reset_own_password",
+        "Não é possível redefinir a própria senha por aqui. Altere-a na edição do seu usuário.",
+      );
+    }
+
+    const password = generateTemporaryPassword();
+    let user;
+
+    try {
+      user = await database.resetUserPassword(userId, password);
+    } catch (error) {
+      throw mapUserMutationError(error);
+    }
+
+    database.recordAudit({
+      userId: authUser.id,
+      actorEmail: authUser.email,
+      action: "users.password_reset",
+      resource: user.id,
+      result: "success",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    sendJson(res, 200, { user: managedUser(user), password });
+  }
+
   const handleRecords = createRecordsRouter({
     database,
     requirePermission,
@@ -1038,18 +1071,6 @@ export function createVetCareServer({
     readJsonBody,
     sendJson,
     sendNoContent,
-    getClientIp,
-    getUserAgent,
-    HttpError,
-  });
-
-  const handlePasswordResets = createPasswordResetsRouter({
-    database,
-    sendPasswordResetEmail,
-    publicBaseUrl,
-    isSameOriginRequest,
-    readJsonBody,
-    sendJson,
     getClientIp,
     getUserAgent,
     HttpError,
@@ -1110,10 +1131,6 @@ export function createVetCareServer({
 
       if (req.method === "POST" && pathname === "/api/auth/login") {
         return handleLogin(req, res);
-      }
-
-      if (pathname.startsWith("/api/auth/password-reset/")) {
-        return handlePasswordResets(req, res, pathname);
       }
 
       if (req.method === "GET" && pathname === "/api/auth/me") {
@@ -1184,6 +1201,30 @@ export function createVetCareServer({
         pathname.startsWith("/api/appointments/")
       ) {
         return handleAppointments(req, res, pathname);
+      }
+
+      const userResetRoute = pathname.match(
+        /^\/api\/users\/([^/]+)\/reset-password$/,
+      );
+
+      if (userResetRoute) {
+        let userId;
+
+        try {
+          userId = decodeURIComponent(userResetRoute[1]);
+        } catch {
+          throw new HttpError(400, "invalid_user_id", "Identificador inválido.");
+        }
+
+        if (req.method !== "POST") {
+          throw new HttpError(
+            405,
+            "method_not_allowed",
+            "Método não permitido.",
+          );
+        }
+
+        return handleResetUserPassword(req, res, userId);
       }
 
       const userRoute = pathname.match(/^\/api\/users\/([^/]+)$/);
