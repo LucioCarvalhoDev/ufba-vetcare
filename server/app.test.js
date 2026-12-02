@@ -277,7 +277,7 @@ test("redefinição de senha usa token temporário, único e revoga sessões", a
        LIMIT 1`,
     )
     .get(user.id);
-  assert.deepEqual(resetAudit, {
+  assert.deepEqual({ ...resetAudit }, {
     user_id: user.id,
     actor_email: user.email,
     action: "auth.password_reset",
