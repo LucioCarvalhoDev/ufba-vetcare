@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test, { after, before } from "node:test";
+import { openConnection } from "./db/connection.js";
 import { openDatabase } from "./database.js";
 import {
   createAnnouncementsBusiness,
@@ -512,7 +514,7 @@ test("migrations são versionadas e idempotentes", async () => {
     .prepare("PRAGMA user_version")
     .get().user_version;
 
-  assert.ok(firstVersion >= 5);
+  assert.ok(firstVersion >= 9);
   const migrationSql = readFileSync(
     new URL("./db/migrations/005_notifications.sql", import.meta.url),
     "utf8",
@@ -528,6 +530,141 @@ test("migrations são versionadas e idempotentes", async () => {
 
   assert.equal(secondVersion, firstVersion);
   second.close();
+});
+
+test("migration 009 preserva agendamentos e vínculos ao ampliar os estados", () => {
+  const filename = join(tempDir, "migration-009.db");
+  const legacy = new DatabaseSync(filename);
+  legacy.exec("PRAGMA foreign_keys = ON;");
+
+  const migrationsDir = new URL("./db/migrations/", import.meta.url);
+  const files = readdirSync(migrationsDir)
+    .filter((name) => /^\d+_.+\.sql$/.test(name))
+    .filter((name) => Number.parseInt(name.split("_")[0], 10) <= 8)
+    .sort();
+
+  for (const file of files) {
+    legacy.exec(readFileSync(new URL(file, migrationsDir), "utf8"));
+  }
+
+  legacy.exec("PRAGMA user_version = 8;");
+
+  const timestamp = "2026-01-01T10:00:00.000Z";
+  const userId = randomUUID();
+  const tutorId = randomUUID();
+  const animalId = randomUUID();
+  const appointmentId = randomUUID();
+  const notificationId = randomUUID();
+
+  legacy
+    .prepare(
+      `INSERT INTO users
+         (id, name, email, password_hash, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?)`,
+    )
+    .run(
+      userId,
+      "Veterinário da Migração",
+      `${userId}@example.com`,
+      "test-hash",
+      timestamp,
+      timestamp,
+    );
+  legacy
+    .prepare(
+      `INSERT INTO tutors (id, name, is_active, created_at, updated_at)
+       VALUES (?, ?, 1, ?, ?)`,
+    )
+    .run(tutorId, "Tutor da Migração", timestamp, timestamp);
+  legacy
+    .prepare(
+      `INSERT INTO animals
+         (id, tutor_id, name, species, sex, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'unknown', 1, ?, ?)`,
+    )
+    .run(animalId, tutorId, "Pet da Migração", "Cão", timestamp, timestamp);
+  legacy
+    .prepare(
+      `INSERT INTO appointments
+         (id, animal_id, veterinarian_id, type, scheduled_at, ends_at,
+          duration_minutes, status, notes, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, 'consultation', ?, ?, 30, 'scheduled', NULL, ?, ?, ?)`,
+    )
+    .run(
+      appointmentId,
+      animalId,
+      userId,
+      timestamp,
+      "2026-01-01T10:30:00.000Z",
+      userId,
+      timestamp,
+      timestamp,
+    );
+  legacy
+    .prepare(
+      `INSERT INTO notifications
+         (id, user_id, event_type, appointment_id, title, description,
+          created_at, read_at)
+       VALUES (?, ?, 'appointment_created', ?, ?, ?, ?, NULL)`,
+    )
+    .run(
+      notificationId,
+      userId,
+      appointmentId,
+      "Novo agendamento",
+      "Descrição da migração.",
+      timestamp,
+    );
+  legacy.close();
+
+  const upgraded = openConnection(filename);
+
+  try {
+    assert.equal(
+      upgraded.prepare("PRAGMA user_version").get().user_version,
+      9,
+    );
+    assert.equal(
+      upgraded.prepare("PRAGMA foreign_keys").get().foreign_keys,
+      1,
+    );
+    assert.deepEqual(
+      upgraded.prepare("PRAGMA foreign_key_check").all(),
+      [],
+    );
+    assert.equal(
+      upgraded
+        .prepare("SELECT status FROM appointments WHERE id = ?")
+        .get(appointmentId).status,
+      "scheduled",
+    );
+    assert.equal(
+      upgraded
+        .prepare("SELECT appointment_id FROM notifications WHERE id = ?")
+        .get(notificationId).appointment_id,
+      appointmentId,
+    );
+
+    upgraded
+      .prepare("UPDATE appointments SET status = 'in_progress' WHERE id = ?")
+      .run(appointmentId);
+    assert.equal(
+      upgraded
+        .prepare("SELECT status FROM appointments WHERE id = ?")
+        .get(appointmentId).status,
+      "in_progress",
+    );
+
+    assert.throws(
+      () =>
+        upgraded
+          .prepare("UPDATE appointments SET status = 'invalid' WHERE id = ?")
+          .run(appointmentId),
+      /CHECK constraint failed/,
+    );
+  } finally {
+    upgraded.close();
+  }
 });
 
 test("repositório mantém CRUD e ordenação de avisos", () => {
