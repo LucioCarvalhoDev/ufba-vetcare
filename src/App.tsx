@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import AppShell from "./components/AppShell";
+import AppointmentDetailPage from "./pages/AppointmentDetailPage";
 import AppointmentFormPage from "./pages/AppointmentFormPage";
 import AvailabilityPage from "./pages/AvailabilityPage";
 import AppointmentsListPage from "./pages/AppointmentsListPage";
@@ -43,6 +44,10 @@ function getPageTitle(pathname: string, user: AuthUser | null) {
 
   if (/^\/agenda\/[^/]+\/editar$/.test(pathname)) {
     return "Editar agendamento";
+  }
+
+  if (/^\/agenda\/[^/]+$/.test(pathname)) {
+    return "Consulta";
   }
 
   if (pathname === "/tutores") {
@@ -256,6 +261,30 @@ export default function App() {
           user={user}
           mode="edit"
           appointmentId={appointmentId}
+        />
+      </AppShell>
+    );
+  }
+
+  const appointmentDetailMatch = pathname.match(/^\/agenda\/([^/]+)$/);
+
+  if (appointmentDetailMatch) {
+    const isVeterinarian = user.roles.some(
+      (role) => role.slug === "veterinario",
+    );
+
+    return (
+      <AppShell
+        user={user}
+        title="Consulta"
+        activeNav={isVeterinarian ? "minhaAgenda" : "agenda"}
+        isLoggingOut={isLoggingOut}
+        onLogout={handleLogout}
+      >
+        <AppointmentDetailPage
+          key={`appointment-detail-${appointmentDetailMatch[1]}`}
+          user={user}
+          appointmentId={appointmentDetailMatch[1]}
         />
       </AppShell>
     );
