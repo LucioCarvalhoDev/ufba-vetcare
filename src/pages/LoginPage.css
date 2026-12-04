@@ -89,10 +89,102 @@
   line-height: 1.375;
 }
 
+.access-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 40px;
+}
+
+.access-option {
+  display: flex;
+  min-width: 0;
+  min-height: 164px;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 18px;
+  border: 1px solid var(--vetcare-border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--vetcare-ink);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.access-option:hover {
+  transform: translateY(-2px);
+  border-color: var(--vetcare-green-600);
+  box-shadow: 0 6px 18px rgb(20 122 107 / 10%);
+}
+
+.access-option:focus-visible,
+.back-to-access:focus-visible {
+  outline: 3px solid rgb(20 122 107 / 35%);
+  outline-offset: 3px;
+}
+
+.access-option__icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--vetcare-green-900);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.access-option__title {
+  margin-top: 15px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.access-option__description {
+  margin-top: 5px;
+  color: var(--vetcare-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.access-options__note {
+  grid-column: 1 / -1;
+  margin: 3px 0 0;
+  color: var(--vetcare-note);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.back-to-access {
+  margin-top: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--vetcare-green-600);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.back-to-access:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .login__form {
   display: flex;
   flex-direction: column;
   margin-top: 52px;
+}
+
+.login__form--access {
+  margin-top: 24px;
 }
 
 .field {
@@ -309,6 +401,24 @@
 
   .login__form {
     margin-top: 36px;
+  }
+
+  .login__form--access {
+    margin-top: 20px;
+  }
+
+  .access-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 30px;
+  }
+
+  .access-option {
+    min-height: 136px;
+  }
+
+  .back-to-access {
+    margin-top: 24px;
   }
 
   .login__footer {
