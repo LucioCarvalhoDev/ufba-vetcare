@@ -99,21 +99,18 @@ O repositório reúne:
 |---|---|---|
 | 01 — Manter usuário | 🟡 Parcial | Criar, listar e editar; falta exclusão de usuário. |
 | 02 — Autenticar usuário | ✅ Completo | Login, sessão, logout e RBAC. |
-| 03 — Recuperar senha | ⬜ Pendente | — |
+| 03 — Recuperar senha | ✅ Completo | — |
 | 04 — Manter tutor | ✅ Completo | CRUD completo, com exclusão protegida. |
 | 05 — Manter animal | ✅ Completo | CRUD completo, com exclusão protegida. |
 | 06 — Manter veterinário | 🟡 Parcial | Vets via usuário + disponibilidade; falta perfil com CRMV/especialidade. |
 | 07 — Agendar consulta | ✅ Completo | Consulta, operação e vacinação, com agenda visual. |
 | 08 — Cancelar consulta | ✅ Completo | Cancelamento e liberação do horário. |
 | 09 — Consultar agenda | 🟡 Parcial | Minha Agenda e filtros por profissional; falta visão dia/semana na agenda geral. |
-| 10 — Registrar atendimento | ⬜ Pendente | — |
+| 10 — Registrar atendimento | ✅ Completo | — |
 | 11 — Manter prontuário | ⬜ Pendente | — |
-| 12 — Registrar vacinação | ⬜ Pendente | Existe apenas o agendamento do tipo vacinação. |
-| 13 — Emitir prescrição | ⬜ Pendente | — |
-| 14 — Registrar pagamento | ⬜ Pendente | — |
-| 15 — Dashboard financeiro | ⬜ Pendente | — |
-| 16 — Notificar tutor | ⬜ Pendente | — |
-| 17 — Gerar relatórios gerenciais | ⬜ Pendente | — |
+| 12 — Registrar vacinação | ✅ Completo | — |
+| 13 — Dashboard financeiro | ✅ Completo | — |
+| 14 — Notificar tutor | ✅ Completo | — |
 
 **Resumo:** 5 completos, 3 parciais e 9 pendentes. A meta inicial de aproximadamente 30% dos requisitos foi atingida.
 
