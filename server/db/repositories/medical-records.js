@@ -21,8 +21,22 @@ function mapMedicalRecordRow(row) {
     title: row.title,
     description: row.description,
     attendedAt: row.attended_at,
+    vaccineType: row.vaccine_type ?? null,
+    nextDoseAt: row.next_dose_at ?? null,
     createdAt: row.created_at,
   };
+}
+
+function normalizeDateOnly(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return null;
+  }
+
+  const parsedDate = new Date(`${value}T00:00:00.000Z`);
+  return Number.isNaN(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 10) !== value
+    ? null
+    : value;
 }
 
 export function createMedicalRecordsRepository(connection) {
@@ -98,6 +112,8 @@ export function createMedicalRecordsRepository(connection) {
       title,
       description,
       attendedAt,
+      vaccineType = null,
+      nextDoseAt = null,
     } = {}) {
       const normalizedAnimalId =
         typeof animalId === "string" ? animalId.trim() : "";
@@ -176,6 +192,48 @@ export function createMedicalRecordsRepository(connection) {
         );
       }
 
+      const hasVaccineDetails =
+        (vaccineType !== null && vaccineType !== undefined) ||
+        (nextDoseAt !== null && nextDoseAt !== undefined);
+      let normalizedVaccineType = null;
+      let normalizedNextDoseAt = null;
+
+      if (hasVaccineDetails) {
+        if (type !== "vaccination") {
+          throw domainError(
+            "INVALID_VACCINATION_DETAILS",
+            "Os dados de vacina só podem ser informados em registros de vacinação.",
+          );
+        }
+
+        normalizedVaccineType =
+          typeof vaccineType === "string" ? vaccineType.trim() : "";
+        if (
+          normalizedVaccineType.length < 1 ||
+          normalizedVaccineType.length > 120
+        ) {
+          throw domainError(
+            "INVALID_VACCINE_TYPE",
+            "Informe um tipo de vacina com até 120 caracteres.",
+          );
+        }
+
+        normalizedNextDoseAt = normalizeDateOnly(nextDoseAt);
+        if (!normalizedNextDoseAt) {
+          throw domainError(
+            "INVALID_NEXT_DOSE_DATE",
+            "Informe uma data válida para a próxima dose.",
+          );
+        }
+
+        if (normalizedNextDoseAt < attendedDate.toISOString().slice(0, 10)) {
+          throw domainError(
+            "INVALID_NEXT_DOSE_DATE",
+            "A previsão da próxima dose não pode ser anterior à data de aplicação.",
+          );
+        }
+      }
+
       if (
         appointmentId !== null &&
         appointmentId !== undefined &&
@@ -217,8 +275,8 @@ export function createMedicalRecordsRepository(connection) {
         .prepare(
           `INSERT INTO medical_records
              (id, animal_id, veterinarian_id, appointment_id, type, title,
-              description, attended_at, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              description, attended_at, vaccine_type, next_dose_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -229,6 +287,8 @@ export function createMedicalRecordsRepository(connection) {
           normalizedTitle,
           normalizedDescription,
           attendedDate.toISOString(),
+          normalizedVaccineType,
+          normalizedNextDoseAt,
           createdAt,
         );
 
