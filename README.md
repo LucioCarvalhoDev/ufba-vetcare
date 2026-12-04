@@ -282,18 +282,6 @@ A suíte cobre autenticação, RBAC, usuários, tutores, animais, agendamentos, 
 - **ADRs:** [documents/adrs](documents/adrs)
 - **Documentos da etapa:** [documents/requirements](documents/requirements)
 
----
-
-## Próximos Passos
-
-1. Excluir usuários com proteção do último administrador.
-2. Adicionar visão dia/semana na agenda geral.
-3. Definir perfil profissional do veterinário com CRMV e especialidade.
-4. Implementar atendimento e prontuário clínico.
-5. Registrar vacinação e prescrições.
-6. Registrar pagamentos, dashboard financeiro e relatórios.
-7. Recuperar senha e notificar tutores.
-8. Adicionar CI, backup automatizado e E2E integrado à suíte.
 
 ---
 
@@ -305,8 +293,14 @@ A suíte cobre autenticação, RBAC, usuários, tutores, animais, agendamentos, 
 - **Professor(a):** Larissa Barbosa Leôncio Pinheiro
 - **Trabalho:** Arquitetura do Sistema VetCare — Etapa I + implementação incremental
 
+## Equipe
+
+| Nome | GitHub | Função |
+|------|--------|--------|
+| GABRIELA DE ALMEIDA DA SILVA | [@gabriela-data](https://github.com/gabriela-data) | Desenvolvedor(a) Frontend |
+| DAVI SANTOS DA CONCEIÇÃO | [@Davi-2405](https://github.com/Davi-2405) | Desenvolvedor(a) Frontend |
+| DAVI DE JESUS SANTOS | [@Slamano-6](https://github.com/Slamano-6) | Desenvolvedor(a) Frontend |
+| LETICIA DOS SANTOS DE JESUS | - | Desing |
+| LÚCIO CARVALHO ALMEIDA | [@LucioCarvalhoDev](https://github.com/LucioCarvalhoDev) | Desenvolvedor(a) Frontend |
+
 ---
-
-## Licença
-
-Este projeto está sob a licença MIT.
